@@ -6,6 +6,7 @@ using Fiap.Workshop.Api.Handlers;
 using Fiap.Workshop.Api.Requests.Auth;
 using Fiap.Workshop.Api.Requests.Customers;
 using Fiap.Workshop.Api.Requests.InventoryItems;
+using Fiap.Workshop.Api.Requests.Me;
 using Fiap.Workshop.Api.Requests.Services;
 using Fiap.Workshop.Api.Requests.ServiceOrders;
 using Fiap.Workshop.Api.Requests.Users;
@@ -14,6 +15,7 @@ using Fiap.Workshop.Api.Requests.Webhooks;
 using Fiap.Workshop.Api.Validators.Auth;
 using Fiap.Workshop.Api.Validators.Customers;
 using Fiap.Workshop.Api.Validators.InventoryItems;
+using Fiap.Workshop.Api.Validators.Me;
 using Fiap.Workshop.Api.Validators.Services;
 using Fiap.Workshop.Api.Validators.ServiceOrders;
 using Fiap.Workshop.Api.Validators.Users;
@@ -64,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<IValidator<DeliverServiceOrderRequest>, DeliverServiceOrderRequestValidator>();
         services.AddScoped<IValidator<TrackServiceOrdersRequest>, TrackServiceOrdersRequestValidator>();
         services.AddScoped<IValidator<BudgetDecisionWebhookRequest>, BudgetDecisionWebhookRequestValidator>();
+        services.AddScoped<IValidator<CustomerBudgetDecisionRequest>, CustomerBudgetDecisionRequestValidator>();
     }
 
     private static readonly AuthorizationPolicy StaffOnlyPolicy = new AuthorizationPolicyBuilder()

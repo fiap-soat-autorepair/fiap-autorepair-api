@@ -250,4 +250,47 @@ public sealed class ProcessBudgetDecisionUseCaseIntegrationTests(DatabaseFixture
         result.ErrorMessages.Should().ContainSingle().Which.Should().Be("Unable to find service order");
         result.Result.Should().BeNull();
     }
+
+    [Fact(DisplayName = "ProcessBudgetDecisionUseCase >> Should apply the customer's decision >> When the order belongs to the customer")]
+    public async Task Handle_ShouldApplyCustomerDecision_WhenOrderBelongsToCustomer()
+    {
+        // Arrange
+        var inventoryItem = await CreateInventoryItemAsync(20);
+        var serviceOrder = await CreateAwaitingApprovalServiceOrderAsync(inventoryItem, 3);
+        var input = new ProcessBudgetDecisionInput(Guid.NewGuid(), serviceOrder.Id, BudgetDecision.Approved, serviceOrder.CustomerId);
+
+        // Act
+        var result = await HandleAsync(input);
+
+        // Assert
+        result.ErrorMessages.Should().BeEmpty();
+        result.Result.Should().BeOfType<ServiceOrderTrackingResponse>()
+            .Which.Status.Should().Be(ServiceOrderStatus.InProgress.ToString());
+
+        var (foundOrder, foundInventoryItem) = await FindAsync(serviceOrder.Id, inventoryItem.Id);
+        foundOrder.Status.Should().Be(ServiceOrderStatus.InProgress);
+        foundOrder.StatusHistory.Should().Contain(h => h.CurrentStatus == ServiceOrderStatus.InProgress && h.ChangedBy == ProcessBudgetDecisionUseCase.SystemUserId);
+        foundInventoryItem.QuantityOnHand.Should().Be(17);
+        foundInventoryItem.ReservedQuantity.Should().Be(0);
+    }
+
+    [Fact(DisplayName = "ProcessBudgetDecisionUseCase >> Should keep the order untouched >> When it belongs to another customer")]
+    public async Task Handle_ShouldKeepOrderUntouched_WhenItBelongsToAnotherCustomer()
+    {
+        // Arrange
+        var inventoryItem = await CreateInventoryItemAsync(20);
+        var serviceOrder = await CreateAwaitingApprovalServiceOrderAsync(inventoryItem, 3);
+        var input = new ProcessBudgetDecisionInput(Guid.NewGuid(), serviceOrder.Id, BudgetDecision.Approved, Guid.NewGuid());
+
+        // Act
+        var result = await HandleAsync(input);
+
+        // Assert
+        result.ErrorMessages.Should().ContainSingle().Which.Should().Be("Unable to find service order");
+
+        var (foundOrder, foundInventoryItem) = await FindAsync(serviceOrder.Id, inventoryItem.Id);
+        foundOrder.Status.Should().Be(ServiceOrderStatus.AwaitingApproval);
+        foundInventoryItem.QuantityOnHand.Should().Be(20);
+        foundInventoryItem.ReservedQuantity.Should().Be(3);
+    }
 }

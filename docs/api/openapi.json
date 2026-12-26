@@ -1675,6 +1675,64 @@
           }
         }
       }
+    },
+    "/api/v1/me/service-orders/{serviceOrderId}/budget-decision": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Approves or rejects the budget of one of the authenticated customer's service orders.",
+        "description": "Requires a customer token (issued by the CPF sign-in function). Same rules as the budget decision webhook: the order must be in AwaitingApproval; Approved (0) commits the reserved inventory stock and moves the order to InProgress; Rejected (1) releases the reservation and moves it to Cancelled. The status history records the system user, as for the webhook, and the customer is recorded in the application log. Idempotent: replaying the same decision returns 200 with the message \"Budget decision already applied\". An order of another customer returns the same 400 as a missing one (\"Unable to find service order\"). An inactive customer gets 403.",
+        "parameters": [
+          {
+            "name": "serviceOrderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerBudgetDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2087,6 +2145,29 @@
           },
           "color": {
             "type": "string"
+          }
+        }
+      },
+      "CustomerBudgetDecisionRequest": {
+        "required": [
+          "correlationId",
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BudgetDecision"
+              }
+            ]
           }
         }
       },

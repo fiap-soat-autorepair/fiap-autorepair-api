@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Fiap.Workshop.Application.Interfaces.Repositories;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision.Boundaries;
 using Fiap.Workshop.Domain.Entities;
 using Fiap.Workshop.FunctionalTests.Fixtures;
 using FluentAssertions;
@@ -43,7 +45,9 @@ public sealed class MeEndpointsTests(ApiFactory factory) : IClassFixture<ApiFact
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(customerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);
 
-    private async Task<HttpResponseMessage> GetAsync(string path, string? token)
+    private Task<HttpResponseMessage> GetAsync(string path, string? token) => SendAsync(HttpMethod.Get, path, token);
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? token, object? body = null)
     {
         using var client = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -51,7 +55,9 @@ public sealed class MeEndpointsTests(ApiFactory factory) : IClassFixture<ApiFact
             services.AddScoped(_ => _serviceOrderRepositoryMock.Object);
         })).CreateClient();
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+            request.Content = JsonContent.Create(body);
         if (token is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -166,5 +172,101 @@ public sealed class MeEndpointsTests(ApiFactory factory) : IClassFixture<ApiFact
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    private static ServiceOrder CreateAwaitingApprovalServiceOrder(Guid customerId)
+    {
+        var serviceOrder = CreateServiceOrder(customerId);
+        serviceOrder.StartDiagnosis("Worn brake pads", Guid.NewGuid());
+        serviceOrder.AddBudget([], [], Guid.NewGuid());
+        return serviceOrder;
+    }
+
+    private static string BudgetDecisionPath(Guid serviceOrderId) => $"/api/v1/me/service-orders/{serviceOrderId}/budget-decision";
+
+    [Fact(DisplayName = "POST /me/service-orders/{id}/budget-decision >> Should approve >> When the order belongs to the customer")]
+    public async Task BudgetDecision_ShouldApprove_WhenOrderBelongsToCustomer()
+    {
+        // Arrange
+        var customerId = Guid.NewGuid();
+        var serviceOrder = CreateAwaitingApprovalServiceOrder(customerId);
+        SetupCustomer(customerId, CreateCustomer(customerId, isActive: true));
+        _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(serviceOrder.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(serviceOrder);
+        _serviceOrderRepositoryMock.Setup(x => x.UnitOfWork.CommitAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        // Act
+        var response = await SendAsync(HttpMethod.Post, BudgetDecisionPath(serviceOrder.Id), TestTokens.Customer(factory, customerId),
+            new { correlationId = Guid.NewGuid(), decision = BudgetDecision.Approved });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().Contain("InProgress");
+        body.Should().NotContain("changedBy").And.NotContain("createdBy");
+        _serviceOrderRepositoryMock.Verify(x => x.UpdateAsync(serviceOrder, It.IsAny<CancellationToken>()), Times.Once());
+    }
+
+    [Fact(DisplayName = "POST /me/service-orders/{id}/budget-decision >> Should return 400 >> When the order belongs to another customer")]
+    public async Task BudgetDecision_ShouldReturnBadRequest_WhenOrderBelongsToAnotherCustomer()
+    {
+        // Arrange
+        var customerId = Guid.NewGuid();
+        var serviceOrder = CreateAwaitingApprovalServiceOrder(Guid.NewGuid());
+        SetupCustomer(customerId, CreateCustomer(customerId, isActive: true));
+        _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(serviceOrder.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(serviceOrder);
+
+        // Act
+        var response = await SendAsync(HttpMethod.Post, BudgetDecisionPath(serviceOrder.Id), TestTokens.Customer(factory, customerId),
+            new { correlationId = Guid.NewGuid(), decision = BudgetDecision.Approved });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("Unable to find service order");
+        _serviceOrderRepositoryMock.Verify(x => x.UpdateAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()), Times.Never());
+    }
+
+    [Fact(DisplayName = "POST /me/service-orders/{id}/budget-decision >> Should return 400 >> When the decision is missing")]
+    public async Task BudgetDecision_ShouldReturnBadRequest_WhenDecisionIsMissing()
+    {
+        // Arrange
+        var customerId = Guid.NewGuid();
+        SetupCustomer(customerId, CreateCustomer(customerId, isActive: true));
+
+        // Act
+        var response = await SendAsync(HttpMethod.Post, BudgetDecisionPath(Guid.NewGuid()), TestTokens.Customer(factory, customerId),
+            new { correlationId = Guid.NewGuid() });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        _serviceOrderRepositoryMock.Verify(x => x.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never());
+    }
+
+    [Fact(DisplayName = "POST /me/service-orders/{id}/budget-decision >> Should return 403 >> When the customer is inactive")]
+    public async Task BudgetDecision_ShouldReturnForbidden_WhenCustomerIsInactive()
+    {
+        // Arrange
+        var customerId = Guid.NewGuid();
+        SetupCustomer(customerId, CreateCustomer(customerId, isActive: false));
+
+        // Act
+        var response = await SendAsync(HttpMethod.Post, BudgetDecisionPath(Guid.NewGuid()), TestTokens.Customer(factory, customerId),
+            new { correlationId = Guid.NewGuid(), decision = BudgetDecision.Approved });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact(DisplayName = "POST /me/service-orders/{id}/budget-decision >> Should return 403 >> When the token belongs to a staff member")]
+    public async Task BudgetDecision_ShouldReturnForbidden_WhenTokenBelongsToStaff()
+    {
+        // Act
+        var response = await SendAsync(HttpMethod.Post, BudgetDecisionPath(Guid.NewGuid()), TestTokens.Staff(factory, "Attendant"),
+            new { correlationId = Guid.NewGuid(), decision = BudgetDecision.Approved });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }
