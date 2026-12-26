@@ -3,5 +3,6 @@
 public sealed record CustomerResponse(
     Guid Id,
     string Name,
-    string Phone
+    string Phone,
+    bool IsActive
 );

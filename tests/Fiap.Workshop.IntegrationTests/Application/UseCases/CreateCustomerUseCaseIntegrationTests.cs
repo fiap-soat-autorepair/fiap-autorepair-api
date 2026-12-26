@@ -42,6 +42,7 @@ public sealed class CreateCustomerUseCaseIntegrationTests(DatabaseFixture fixtur
         var created = result.Result.Should().BeOfType<CustomerResponse>().Subject;
         created.Name.Should().Be(input.Name);
         created.Phone.Should().Be(input.Phone);
+        created.IsActive.Should().BeTrue();
 
         using var scope = fixture.Services.CreateScope();
         var customerRepository = scope.ServiceProvider.GetRequiredService<ICustomerRepository>();
@@ -49,6 +50,7 @@ public sealed class CreateCustomerUseCaseIntegrationTests(DatabaseFixture fixtur
         found.Should().NotBeNull();
         found!.Document.Should().Be(input.Document);
         found.Email.Should().Be(input.Email);
+        found.IsActive.Should().BeTrue();
     }
 
     [Fact(DisplayName = "CreateCustomerUseCase >> Should fail >> When customer already exists")]

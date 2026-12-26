@@ -36,6 +36,8 @@ using Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.StartDiagnosis;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.TrackServiceOrders;
 using Fiap.Workshop.Application.UseCases.Customers.UpdateCustomer;
+using Fiap.Workshop.Application.UseCases.Customers.ActivateCustomer;
+using Fiap.Workshop.Application.UseCases.Customers.DeactivateCustomer;
 using Fiap.Workshop.Application.UseCases.Users.UpdateUser;
 using Fiap.Workshop.Application.UseCases.Users.RefreshAccessToken;
 using Fiap.Workshop.Application.UseCases.Users.LogoutUser;
@@ -71,6 +73,8 @@ public static class DependencyInjection
         services.AddScoped<IChangePasswordUseCase, ChangePasswordUseCase>();
         services.AddScoped<IDeleteUserUseCase, DeleteUserUseCase>();
         services.AddScoped<IUpdateCustomerUseCase, UpdateCustomerUseCase>();
+        services.AddScoped<IActivateCustomerUseCase, ActivateCustomerUseCase>();
+        services.AddScoped<IDeactivateCustomerUseCase, DeactivateCustomerUseCase>();
         services.AddScoped<ICreateVehicleUseCase, CreateVehicleUseCase>();
         services.AddScoped<IGetVehicleUseCase, GetVehicleUseCase>();
         services.AddScoped<IGetVehiclesUseCase, GetVehiclesUseCase>();

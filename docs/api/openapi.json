@@ -497,6 +497,110 @@
         }
       }
     },
+    "/api/v1/customers/{customerId}/activation": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Activates a customer.",
+        "description": "Reactivates an inactive customer, allowing them to sign in with their CPF again. Only this route changes the customer's status; the update route never does. Idempotent: activating an already active customer returns 200 with the message \"Customer already active\" and no changes. Fails if the customer does not exist.",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{customerId}/deactivation": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Deactivates a customer.",
+        "description": "Deactivates a customer, blocking them from signing in with their CPF. The customer's record, vehicles and service orders are kept. Only this route changes the customer's status; the update route never does. Idempotent: deactivating an already inactive customer returns 200 with the message \"Customer already inactive\" and no changes. Fails if the customer does not exist.",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vehicles": {
       "get": {
         "tags": [
@@ -1500,6 +1604,15 @@
   },
   "components": {
     "schemas": {
+      "ActivateCustomerRequest": {
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "AddBudgetPartItemRequest": {
         "required": [
           "inventoryItemId",
@@ -1899,6 +2012,15 @@
           },
           "color": {
             "type": "string"
+          }
+        }
+      },
+      "DeactivateCustomerRequest": {
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

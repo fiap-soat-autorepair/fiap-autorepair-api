@@ -125,6 +125,9 @@ public sealed class AppDbContext(
             entity.HasIndex(c => c.Phone)
                 .IsUnique();
 
+            entity.Property(c => c.IsActive)
+                .IsRequired();
+
             entity.Property(c => c.CreatedAt)
                 .IsRequired();
 

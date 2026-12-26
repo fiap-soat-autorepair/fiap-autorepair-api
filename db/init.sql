@@ -79,6 +79,7 @@ BEGIN
         Document    NVARCHAR(14)     NOT NULL,
         Email       NVARCHAR(256)    NOT NULL,
         Phone       NVARCHAR(20)     NOT NULL,
+        IsActive    BIT              NOT NULL CONSTRAINT DF_Customers_IsActive DEFAULT 1,
         CreatedAt   DATETIME2        NOT NULL,
         UpdatedAt   DATETIME2        NOT NULL,
         CONSTRAINT PK_Customers PRIMARY KEY (Id)
@@ -87,6 +88,12 @@ BEGIN
     CREATE UNIQUE INDEX IX_Customers_Document ON Customers (Document);
     CREATE UNIQUE INDEX IX_Customers_Email ON Customers (Email);
     CREATE UNIQUE INDEX IX_Customers_Phone ON Customers (Phone);
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'Customers') AND name = 'IsActive')
+BEGIN
+    ALTER TABLE Customers ADD IsActive BIT NOT NULL CONSTRAINT DF_Customers_IsActive DEFAULT 1;
 END
 GO
 

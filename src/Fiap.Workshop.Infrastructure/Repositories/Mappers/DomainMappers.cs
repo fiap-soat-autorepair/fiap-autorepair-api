@@ -28,6 +28,7 @@ internal static class DomainMappers
             model.Document,
             model.Email,
             model.Phone,
+            model.IsActive,
             model.CreatedAt,
             model.UpdatedAt
         );

@@ -20,7 +20,7 @@ public sealed class ServiceOrderRepositoryTests(DatabaseFixture fixture)
     {
         var customer = new Customer(
             Guid.NewGuid(), "SO Customer", TestData.ShortString(14), TestData.Email(), TestData.ShortString(15),
-            DateTime.UtcNow, DateTime.UtcNow);
+            true, DateTime.UtcNow, DateTime.UtcNow);
 
         var vehicle = new Vehicle(
             Guid.NewGuid(), customer.Id, TestData.ShortString(10).ToUpperInvariant(), "Brand", "Model",
