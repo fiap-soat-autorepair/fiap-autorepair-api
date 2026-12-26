@@ -9,7 +9,7 @@
 | # | Feature | Repo | Depende de | Status |
 |---|---|---|---|---|
 | 43 | Reorganização do repo da API e fluxo de branches | api | — | ✅ concluído |
-| 44 | Login por CPF — mudanças na API | api | — | 🚧 em andamento |
+| 44 | Login por CPF — mudanças na API | api | — | ✅ concluído |
 | 45 | Function de autenticação por CPF | auth-function | 44 | ⏳ |
 | 46 | Observabilidade no código (logs JSON, traces, métricas de negócio) | api, auth-function | 45 | ⏳ |
 | 47 | Modelagem do banco — ajustes, diagrama ER e justificativa | api | 44 | ⏳ |
@@ -60,9 +60,12 @@
 3. **Funcionários** continuam com e-mail e senha na API; o CPF vale só para o cliente.
 4. **Autorização:** uma policy de funcionário vira a padrão de toda rota autenticada, e as rotas do cliente exigem uma policy própria (role `Customer` + claim `customer_id`). Assim uma rota nova já nasce fechada para o token do cliente.
 
-**Ainda em aberto (etapa 3):** se as rotas autenticadas do cliente substituem a consulta anônima (`GET /service-orders/lookup`, CPF/CNPJ + placa) ou convivem com ela.
+5. **Consulta anônima** (`GET /service-orders/lookup`, CPF/CNPJ + placa) convive com as rotas autenticadas do cliente (decisão do usuário na etapa 3).
+6. **Cliente ativo** é conferido a cada requisição pela policy `CustomerOnly` (decisão do usuário na etapa 3), e não em cada use case.
 
 **Etapas:** (1) status do cliente; (2) policies e fechamento das rotas sem policy; (3) consulta das próprias OS; (4) decisão de orçamento pelo cliente; (5) README, CONTEXT e backlog.
+
+**Resultado (2026-12-26):** rotas `POST /customers/{id}/activation` e `/deactivation`; policies `StaffOnly` (padrão e fallback) e `CustomerOnly` (com checagem de cliente ativo no banco); `GET /me/service-orders`, `GET /me/service-orders/{id}` e `POST /me/service-orders/{id}/budget-decision`; primeiros testes funcionais do projeto. Contrato do token para o ticket 45: mesma chave, issuer e audience da API, claims `sub`, `customer_id` e `role: "Customer"` (detalhes no `CONTEXT.md`, §6 «Login por CPF»).
 
 ## Ticket 45: Function de autenticação por CPF
 
