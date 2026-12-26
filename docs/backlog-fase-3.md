@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | 43 | Reorganização do repo da API e fluxo de branches | api | — | ✅ concluído |
 | 44 | Login por CPF — mudanças na API | api | — | ✅ concluído |
-| 45 | Function de autenticação por CPF | auth-function | 44 | ⏳ |
+| 45 | Function de autenticação por CPF | auth-function | 44 | 🔶 código pronto; Terraform depois do 48 |
 | 46 | Observabilidade no código (logs JSON, traces, métricas de negócio) | api, auth-function | 45 | ⏳ |
 | 47 | Modelagem do banco — ajustes, diagrama ER e justificativa | api | 44 | ⏳ |
 | 48 | Bootstrap da Azure (providers, estado do Terraform, OIDC) | infra-k8s | — | ⏳ |
@@ -79,6 +79,22 @@
 **Decidido:**
 - **Terraform da Function App no próprio repo da function** (o deploy cria a infra e publica o código). Descartado: colocá-lo no repo `infra-k8s`, que é do cluster.
 - **Chave do JWT compartilhada pelo Azure Key Vault**, lida pela function e pelo pipeline da API. Descartado: segredo da organização no GitHub copiado à mão a cada `apply` (passo manual que quebra o deploy automático).
+
+**Decidido pelo usuário no início da implementação (2026-12-26):**
+1. **Mesma resposta (401) para CPF inexistente e para cliente inativo.** Descartado: 404/403, que deixaria descobrir quais CPFs têm cadastro.
+2. **Só CPF, sem senha nem segundo fator**, como pede o enunciado. Risco conhecido: quem souber o CPF de um cliente consegue o token dele. Mitigação: limite de requisições por IP no gateway (ticket 51) e ADR (ticket 54).
+3. **Token de 15 minutos, sem refresh token.**
+
+**Propostas pelo assistente na implementação** (registradas no README da function):
+4. CPF só com 11 dígitos, sem pontuação, como o campo `document` da API.
+5. CPF mascarado nos logs (`***25`).
+6. `correlationId` no corpo, como nas rotas de escrita da API, e o mesmo padrão de código (Clean Architecture, `Output`, FluentValidation). Sem EF Core: uma query parametrizada com `Microsoft.Data.SqlClient` e retry configurável com os limites do `EnableRetryOnFailure` da API.
+7. **Trigger com `AuthorizationLevel.Function`**: só o gateway, que tem a chave da function, chama a Function App. Com `Anonymous`, a URL direta da Function App escaparia do limite de requisições do gateway (a mitigação da decisão 2). Consequência para o ticket 51: o Terraform da function grava a chave no Key Vault e o do gateway lê de lá.
+8. Testes de integração contra o `db/init.sql` **da API**, baixado pelo CI da branch equivalente, e não contra uma cópia do schema.
+
+**Etapas:** (1) scaffold e CI; (2) `POST /api/v1/auth/cpf`; (3) testes de integração; (4) Terraform da Function App, login próprio no banco e Key Vault, depois do ticket 48.
+
+**Resultado parcial (2026-12-26):** etapas 1 a 3 mescladas na `develop` da function (PR #1). 44 testes unitários e 8 de integração; checks obrigatórios `CI / Build`, `CI / Unit Tests` e `CI / Integration Tests`. Validado de ponta a ponta com `func start` contra o SQL do docker-compose: o token emitido pela function é aceito pela API em `/api/v1/me/service-orders` e recusado (403) nas rotas de funcionário.
 
 ## Ticket 46: Observabilidade no código
 
