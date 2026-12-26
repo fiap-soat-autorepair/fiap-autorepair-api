@@ -14,7 +14,10 @@ public sealed class AddBudgetRequestValidator : AbstractValidator<AddBudgetReque
             .NotNull();
 
         RuleFor(x => x.Parts)
-            .NotNull();
+            .Cascade(CascadeMode.Stop)
+            .NotNull()
+            .Must(parts => parts.Select(part => part.InventoryItemId).Distinct().Count() == parts.Count)
+            .WithMessage("Each inventory item can appear only once in the budget.");
 
         RuleForEach(x => x.Services).ChildRules(service =>
         {
