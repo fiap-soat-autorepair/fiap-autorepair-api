@@ -298,3 +298,13 @@ BEGIN
     CREATE INDEX IX_RefreshTokens_UserId ON RefreshTokens (UserId);
 END
 GO
+
+-- Permissão do usuário da function de autenticação por CPF (repo fiap-autorepair-auth-function):
+-- SELECT só nas três colunas que ela lê. O usuário é criado pelo repo fiap-autorepair-infra-database
+-- e só existe nos bancos da Azure; no docker-compose e nos testes, este bloco não faz nada.
+-- Fica aqui, e não no repo do banco, porque a tabela só existe depois que este script roda.
+IF DATABASE_PRINCIPAL_ID('autorepair_auth') IS NOT NULL
+BEGIN
+    GRANT SELECT ON dbo.Customers (Id, Document, IsActive) TO [autorepair_auth];
+END
+GO
