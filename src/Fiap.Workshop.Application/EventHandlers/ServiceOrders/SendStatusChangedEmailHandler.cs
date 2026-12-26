@@ -1,4 +1,5 @@
 using Fiap.Workshop.Application.Abstractions;
+using Fiap.Workshop.Application.Commons;
 using Fiap.Workshop.Application.Interfaces.Repositories;
 using Fiap.Workshop.Application.Interfaces.Services;
 using Fiap.Workshop.Domain.Enums;
@@ -11,11 +12,13 @@ namespace Fiap.Workshop.Application.EventHandlers.ServiceOrders;
 public sealed class SendStatusChangedEmailHandler(
     ICustomerRepository customerRepository,
     IEmailService emailService,
+    IWorkshopMetrics metrics,
     ILogger<SendStatusChangedEmailHandler> logger
 ) : IDomainEventHandler<ServiceOrderStatusChangedEvent>
 {
     private readonly ICustomerRepository _customerRepository = customerRepository;
     private readonly IEmailService _emailService = emailService;
+    private readonly IWorkshopMetrics _metrics = metrics;
     private readonly ILogger<SendStatusChangedEmailHandler> _logger = logger;
 
     public async Task HandleAsync(ServiceOrderStatusChangedEvent domainEvent, CancellationToken cancellationToken = default)
@@ -48,6 +51,8 @@ public sealed class SendStatusChangedEmailHandler(
         }
         catch (Exception ex)
         {
+            _metrics.IntegrationFailed(Integrations.Email);
+
             _logger.LogError(
                 ex,
                 "Failed to send status change email of service order [{ServiceOrderId}] to customer [{CustomerId}].",

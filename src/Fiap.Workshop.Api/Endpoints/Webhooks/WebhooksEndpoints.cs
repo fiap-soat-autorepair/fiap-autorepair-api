@@ -1,6 +1,7 @@
 using Asp.Versioning.Builder;
 using Fiap.Workshop.Api.Filters;
 using Fiap.Workshop.Api.Mappers;
+using Fiap.Workshop.Api.Middlewares;
 using Fiap.Workshop.Api.Requests.Webhooks;
 using Fiap.Workshop.Application.Commons;
 using Fiap.Workshop.Application.Interfaces.UseCases;
@@ -36,6 +37,7 @@ public static class WebhooksEndpoints
         .Produces<Output>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status401Unauthorized)
         .AllowAnonymous()
+        .WithIntegrationFailureMetric(Integrations.BudgetWebhook)
         .WithApiKey()
         .WithValidation<BudgetDecisionWebhookRequest>();
     }

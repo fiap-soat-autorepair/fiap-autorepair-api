@@ -21,6 +21,10 @@ services:
       Email__FromName: ${Email__FromName:-Oficina FIAP}
       Email__Username: ${Email__Username:-}
       Email__Password: ${Email__Password:-}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-fiap-autorepair-api}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:-http/protobuf}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
       TZ: America/Sao_Paulo
     depends_on:
       sqlserver-init:
@@ -38,6 +42,19 @@ services:
     ports:
       - "${MAILPIT_UI_PORT:-8025}:8025"
       - "${MAILPIT_SMTP_PORT:-1025}:1025"
+    restart: unless-stopped
+
+  # Collector OpenTelemetry local, só com o profile "observability" (docker compose --profile observability up).
+  # Para a api exportar para ele: OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 no .env.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    profiles: [observability]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "${OTEL_GRPC_PORT:-4317}:4317"
+      - "${OTEL_HTTP_PORT:-4318}:4318"
     restart: unless-stopped
 
   sqlserver:

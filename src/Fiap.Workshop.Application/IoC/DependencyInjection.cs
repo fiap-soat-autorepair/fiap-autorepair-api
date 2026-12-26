@@ -109,5 +109,6 @@ public static class DependencyInjection
     private static void AddEvents(this IServiceCollection services)
     {
         services.AddScoped<IDomainEventHandler<ServiceOrderStatusChangedEvent>, SendStatusChangedEmailHandler>();
+        services.AddScoped<IDomainEventHandler<ServiceOrderStatusChangedEvent>, RecordStatusChangeMetricsHandler>();
     }
 }
