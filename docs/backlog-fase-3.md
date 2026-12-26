@@ -114,21 +114,29 @@
 - Variáveis da organização: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
 - Script versionado e documentado (é o único passo feito à mão, porque é ele que cria o que os pipelines usam)
 
+**Resultado (2026-12-26, sessão autônoma; código pronto, não executado):** `bootstrap/bootstrap.sh` no repo `fiap-autorepair-infra-k8s` (PR #1). **Desvio:** identidade gerenciada com credenciais federadas no lugar de App Registration (ADR 0006), proposta do assistente aguardando revisão. O script também cria o Key Vault compartilhado e as variáveis `SHARED_RESOURCE_GROUP`, `TFSTATE_STORAGE_ACCOUNT` e `KEY_VAULT_NAME`.
+
 ## Ticket 49: Terraform do banco gerenciado
 
 **Descrição:** repo `fiap-autorepair-infra-database`. Servidor Azure SQL, bancos free de homologação e produção, regra de firewall para serviços da Azure, senhas geradas pelo Terraform. Pipeline: `fmt`/`validate`/`plan` na `develop` e em PRs, `apply` na `main`.
 
 O schema (`db/init.sql`) continua no repo da API: este repo cria o servidor e os bancos; a API aplica o schema no deploy (ticket 52).
 
+**Resultado (2026-12-26, sessão autônoma; não aplicado):** repo `fiap-autorepair-infra-database`, PR #1. Os bancos se chamam `autorepair_hom` e `autorepair_prod`, com sublinhado, porque o `init.sql` faz `USE` sem colchetes. Usuários de aplicação com o mínimo de permissão (`autorepair_api` sem DDL; `autorepair_auth` só com `SELECT` em três colunas, concedido pelo `init.sql`). Connection strings no Key Vault.
+
 ## Ticket 50: Terraform do cluster AKS
 
 **Descrição:** repo `fiap-autorepair-infra-k8s`. AKS no tier Free com autoscaler de nós (1 a 2), ingress controller e agente do New Relic no cluster (CPU e memória dos nós e dos pods). Mesmo modelo de pipeline do ticket 49.
+
+**Resultado (2026-12-26, sessão autônoma; não aplicado):** repo `fiap-autorepair-infra-k8s`, PR #2. **Desvio:** Traefik em vez de um ingress-nginx, que foi aposentado em 2026; o Traefik é o mesmo do k3d. Chaves do JWT e do webhook geradas aqui, por ambiente, no Key Vault.
 
 ## Ticket 51: API Gateway
 
 **Descrição:** API Management Consumption na frente de tudo: `/auth` → function, `/api` → ingress do AKS, separado por ambiente.
 
 **Decidido:** o gateway também valida o JWT antes de repassar (defesa em profundidade); a API continua validando. Descartado: o gateway só rotear e deixar a validação inteira para a API.
+
+**Resultado (2026-12-26, sessão autônoma; não aplicado):** repo `fiap-autorepair-infra-k8s`, PR #3. A rota `/<env>/auth` é criada pelo repo da function, para evitar dependência circular de `apply`. **Pendente do usuário:** o tier Consumption não tem `rate-limit-by-key`, então o limite por IP do login por CPF não é possível. A recomendação do assistente está no ADR 0005.
 
 ## Ticket 52: Deploy contínuo da API e da function
 
@@ -145,6 +153,8 @@ O schema (`db/init.sql`) continua no repo da API: este repo cria o servidor e os
 
 **Decidido:** dashboards e alertas como código (provider `newrelic` do Terraform, no repo `infra-k8s`). Descartado: criá-los na interface e exportar em JSON.
 
+**Resultado (2026-12-26, sessão autônoma; não aplicado):** `observability/` no repo `fiap-autorepair-infra-k8s`, PR #4, com estado e pipeline próprios. Um dashboard por ambiente, alertas de produção e monitor ping em `/prod/health/live` pelo gateway. "Falha no processamento de OS" foi definida como 5xx nas rotas de OS, falha de integração ou indisponibilidade. Pendente: credenciais do New Relic e e-mail de alerta, como variáveis da organização.
+
 ## Ticket 54: Documentação arquitetural e READMEs
 
 - Diagrama de componentes (nuvem, APIs, banco, monitoramento)
@@ -153,6 +163,8 @@ O schema (`db/init.sql`) continua no repo da API: este repo cria o servidor e os
 - ADRs: padrão de comunicação, HPA + autoscaler, homologação/produção no mesmo cluster, ferramenta de observabilidade, gateway
 - README de cada repo: propósito, tecnologias, execução e deploy, diagrama daquele repo, link do Swagger
 - **Decidido:** RFCs e ADRs em `docs/arquitetura/` no repo da API, com link nos outros READMEs. Descartado: repositório ou wiki separados
+
+**Resultado parcial (2026-12-26, sessão autônoma):** `docs/arquitetura/` com diagrama de componentes, sequências (login por CPF, vida de uma OS), RFCs 0001-0003 e ADRs 0001-0006, cada um com status (aceito pelo usuário ou proposto pelo assistente). A justificativa do banco com o diagrama ER fica em `banco-de-dados.md` (ticket 47, PR #99). Falta: README de cada repo com diagrama próprio e link do Swagger, revisão final depois que os PRs forem mesclados.
 
 ## Ticket 55: Entrega
 
