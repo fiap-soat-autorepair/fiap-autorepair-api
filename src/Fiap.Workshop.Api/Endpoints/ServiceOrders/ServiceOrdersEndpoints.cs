@@ -7,6 +7,7 @@ using Fiap.Workshop.Application.DTOs.ServiceOrder;
 using Fiap.Workshop.Application.Interfaces.Services;
 using Fiap.Workshop.Application.Interfaces.UseCases;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrder.Boundaries;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrderStatus.Boundaries;
 using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
 
@@ -31,8 +32,8 @@ public static class ServiceOrdersEndpoints
                 return Results.Ok(result);
             }
         )
-        .WithSummary("Gets all service orders.")
-        .WithDescription("Returns all service orders registered in the system, including their status, budget items and status history. Returns an empty array if none exist.")
+        .WithSummary("Gets the open service orders, by status priority.")
+        .WithDescription("Returns the service orders still in the workshop flow, including their status, budget items and status history, ordered by status (InProgress > AwaitingApproval > Diagnosing > Received > Cancelled) and then oldest first. Completed and Delivered orders are not listed. Returns an empty array if none exist.")
         .Produces<Output>(StatusCodes.Status200OK)
         .RequireAuthorization();
 
@@ -70,6 +71,26 @@ public static class ServiceOrdersEndpoints
         )
         .WithSummary("Gets a service order by id.")
         .WithDescription("Returns the service order that matches the given identifier, including its status, budget items and status history.")
+        .Produces<Output>(StatusCodes.Status200OK)
+        .Produces<Output>(StatusCodes.Status404NotFound)
+        .RequireAuthorization();
+
+        group.MapGet("{serviceOrderId}/status",
+            async (
+                [Required][FromRoute] Guid serviceOrderId,
+                [FromServices] IGetServiceOrderStatusUseCase getStatusUseCase,
+                CancellationToken cancellationToken
+            ) =>
+            {
+                var result = await getStatusUseCase.Handle(new GetServiceOrderStatusInput(Guid.NewGuid(), serviceOrderId), cancellationToken);
+                if (!result.IsValid)
+                    return Results.NotFound(result);
+
+                return Results.Ok(result);
+            }
+        )
+        .WithSummary("Gets the current status of a service order.")
+        .WithDescription("Returns only the current status of the service order that matches the given identifier and when it entered that status.")
         .Produces<Output>(StatusCodes.Status200OK)
         .Produces<Output>(StatusCodes.Status404NotFound)
         .RequireAuthorization();
@@ -141,52 +162,6 @@ public static class ServiceOrdersEndpoints
         .Produces<Output>(StatusCodes.Status400BadRequest)
         .RequireAuthorization("MechanicOnly")
         .WithValidation<AddBudgetRequest>();
-
-        group.MapPost("{serviceOrderId}/approval",
-            async (
-                [Required][FromRoute] Guid serviceOrderId,
-                [FromBody] ApproveServiceOrderRequest request,
-                [FromServices] IApproveServiceOrderUseCase useCase,
-                [FromServices] ICurrentUserService currentUser,
-                CancellationToken cancellationToken
-            ) =>
-            {
-                var result = await useCase.Handle(request.MapToInput(serviceOrderId, currentUser.UserId), cancellationToken);
-                if (!result.IsValid)
-                    return Results.BadRequest(result);
-
-                return Results.Ok(result);
-            }
-        )
-        .WithSummary("Approves the budget of a service order.")
-        .WithDescription("Registers the attendant's record of the customer's approval, commits the reserved inventory stock, and moves the service order from AwaitingApproval to InProgress.")
-        .Produces<Output>(StatusCodes.Status200OK)
-        .Produces<Output>(StatusCodes.Status400BadRequest)
-        .RequireAuthorization("AttendantOnly")
-        .WithValidation<ApproveServiceOrderRequest>();
-
-        group.MapPost("{serviceOrderId}/rejection",
-            async (
-                [Required][FromRoute] Guid serviceOrderId,
-                [FromBody] RejectServiceOrderRequest request,
-                [FromServices] IRejectServiceOrderUseCase useCase,
-                [FromServices] ICurrentUserService currentUser,
-                CancellationToken cancellationToken
-            ) =>
-            {
-                var result = await useCase.Handle(request.MapToInput(serviceOrderId, currentUser.UserId), cancellationToken);
-                if (!result.IsValid)
-                    return Results.BadRequest(result);
-
-                return Results.Ok(result);
-            }
-        )
-        .WithSummary("Rejects the budget of a service order.")
-        .WithDescription("Registers the attendant's record of the customer's rejection, releases the reserved inventory stock, and moves the service order from AwaitingApproval to Cancelled.")
-        .Produces<Output>(StatusCodes.Status200OK)
-        .Produces<Output>(StatusCodes.Status400BadRequest)
-        .RequireAuthorization("AttendantOnly")
-        .WithValidation<RejectServiceOrderRequest>();
 
         group.MapPost("{serviceOrderId}/completion",
             async (

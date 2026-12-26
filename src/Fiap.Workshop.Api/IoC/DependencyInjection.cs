@@ -1,5 +1,6 @@
 using System.Text;
 using Asp.Versioning;
+using Fiap.Workshop.Api.Filters;
 using Fiap.Workshop.Api.Handlers;
 using Fiap.Workshop.Api.Requests.Auth;
 using Fiap.Workshop.Api.Requests.Customers;
@@ -8,6 +9,7 @@ using Fiap.Workshop.Api.Requests.Services;
 using Fiap.Workshop.Api.Requests.ServiceOrders;
 using Fiap.Workshop.Api.Requests.Users;
 using Fiap.Workshop.Api.Requests.Vehicles;
+using Fiap.Workshop.Api.Requests.Webhooks;
 using Fiap.Workshop.Api.Validators.Auth;
 using Fiap.Workshop.Api.Validators.Customers;
 using Fiap.Workshop.Api.Validators.InventoryItems;
@@ -15,6 +17,7 @@ using Fiap.Workshop.Api.Validators.Services;
 using Fiap.Workshop.Api.Validators.ServiceOrders;
 using Fiap.Workshop.Api.Validators.Users;
 using Fiap.Workshop.Api.Validators.Vehicles;
+using Fiap.Workshop.Api.Validators.Webhooks;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -33,12 +36,14 @@ public static class DependencyInjection
         return services;
     }
 
-    private static IServiceCollection AddValidators(this IServiceCollection services)
+    private static void AddValidators(this IServiceCollection services)
     {
         services.AddScoped<IValidator<CreateUserRequest>, CreateUserRequestValidator>();
         services.AddScoped<IValidator<UpdateUserRequest>, UpdateUserRequestValidator>();
         services.AddScoped<IValidator<ChangePasswordRequest>, ChangePasswordRequestValidator>();
         services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
+        services.AddScoped<IValidator<RefreshTokenRequest>, RefreshTokenRequestValidator>();
+        services.AddScoped<IValidator<LogoutRequest>, LogoutRequestValidator>();
         services.AddScoped<IValidator<CreateCustomerRequest>, CreateCustomerRequestValidator>();
         services.AddScoped<IValidator<UpdateCustomerRequest>, UpdateCustomerRequestValidator>();
         services.AddScoped<IValidator<CreateVehicleRequest>, CreateVehicleRequestValidator>();
@@ -50,26 +55,21 @@ public static class DependencyInjection
         services.AddScoped<IValidator<CreateServiceOrderRequest>, CreateServiceOrderRequestValidator>();
         services.AddScoped<IValidator<StartDiagnosisRequest>, StartDiagnosisRequestValidator>();
         services.AddScoped<IValidator<AddBudgetRequest>, AddBudgetRequestValidator>();
-        services.AddScoped<IValidator<ApproveServiceOrderRequest>, ApproveServiceOrderRequestValidator>();
-        services.AddScoped<IValidator<RejectServiceOrderRequest>, RejectServiceOrderRequestValidator>();
         services.AddScoped<IValidator<CompleteServiceOrderRequest>, CompleteServiceOrderRequestValidator>();
         services.AddScoped<IValidator<DeliverServiceOrderRequest>, DeliverServiceOrderRequestValidator>();
         services.AddScoped<IValidator<TrackServiceOrdersRequest>, TrackServiceOrdersRequestValidator>();
-
-        return services;
+        services.AddScoped<IValidator<BudgetDecisionWebhookRequest>, BudgetDecisionWebhookRequestValidator>();
     }
 
-    private static IServiceCollection AddRoles(this IServiceCollection services)
+    private static void AddRoles(this IServiceCollection services)
     {
         services.AddAuthorizationBuilder()
             .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"))
             .AddPolicy("AttendantOnly", policy => policy.RequireRole("Attendant", "Admin"))
             .AddPolicy("MechanicOnly", policy => policy.RequireRole("Mechanic", "Admin"));
-
-        return services;
     }
 
-    private static IServiceCollection AddJwtConfig(this IServiceCollection services, IConfiguration configuration)
+    private static void AddJwtConfig(this IServiceCollection services, IConfiguration configuration)
     {
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -81,6 +81,7 @@ public static class DependencyInjection
                     ValidateAudience = true,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
+                    ClockSkew = TimeSpan.FromSeconds(30),
                     ValidIssuer = configuration["Jwt:Issuer"],
                     ValidAudience = configuration["Jwt:Audience"],
                     IssuerSigningKey = new SymmetricSecurityKey(
@@ -101,6 +102,7 @@ public static class DependencyInjection
         });
 
         services.AddExceptionHandler<DomainExceptionHandler>();
+        services.AddExceptionHandler<BadHttpRequestExceptionHandler>();
         services.AddProblemDetails();
 
         services.AddOpenApi(options =>
@@ -122,6 +124,13 @@ public static class DependencyInjection
                         Scheme = "bearer",
                         BearerFormat = "JWT",
                         Description = "Enter your JWT token."
+                    },
+                    ["ApiKey"] = new OpenApiSecurityScheme
+                    {
+                        Type = SecuritySchemeType.ApiKey,
+                        In = ParameterLocation.Header,
+                        Name = ApiKeyFilter.HeaderName,
+                        Description = "Webhook API key (only for /api/v1/webhooks/*)."
                     }
                 };
 
@@ -130,11 +139,13 @@ public static class DependencyInjection
                 {
                     [new OpenApiSecuritySchemeReference("Bearer", document, null)] = []
                 });
+                document.Security.Add(new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference("ApiKey", document, null)] = []
+                });
 
                 return Task.CompletedTask;
             });
         });
-
-        return services;
     }
 }

@@ -1,3 +1,5 @@
+using Fiap.Workshop.Application.Abstractions;
+using Fiap.Workshop.Application.EventHandlers.ServiceOrders;
 using Fiap.Workshop.Application.Interfaces.UseCases;
 using Fiap.Workshop.Application.UseCases.Users.ChangePassword;
 using Fiap.Workshop.Application.UseCases.Customers.CreateCustomer;
@@ -24,17 +26,20 @@ using Fiap.Workshop.Application.UseCases.Services.GetService;
 using Fiap.Workshop.Application.UseCases.Services.GetServices;
 using Fiap.Workshop.Application.UseCases.Services.UpdateService;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.AddBudget;
-using Fiap.Workshop.Application.UseCases.ServiceOrders.ApproveServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CompleteServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.DeliverServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrders;
-using Fiap.Workshop.Application.UseCases.ServiceOrders.RejectServiceOrder;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrderStatus;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.StartDiagnosis;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.TrackServiceOrders;
 using Fiap.Workshop.Application.UseCases.Customers.UpdateCustomer;
 using Fiap.Workshop.Application.UseCases.Users.UpdateUser;
+using Fiap.Workshop.Application.UseCases.Users.RefreshAccessToken;
+using Fiap.Workshop.Application.UseCases.Users.LogoutUser;
+using Fiap.Workshop.Domain.Events;
 using Microsoft.Extensions.DependencyInjection;
 using System.Diagnostics.CodeAnalysis;
 
@@ -45,8 +50,18 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddUseCases();
+        services.AddEvents();
+
+        return services;
+    }
+
+    private static void AddUseCases(this IServiceCollection services)
+    {
         services.AddScoped<ICreateUserUseCase, CreateUserUseCase>();
         services.AddScoped<ILoginUserUseCase, LoginUserUseCase>();
+        services.AddScoped<IRefreshAccessTokenUseCase, RefreshAccessTokenUseCase>();
+        services.AddScoped<ILogoutUserUseCase, LogoutUserUseCase>();
         services.AddScoped<ICreateCustomerUseCase, CreateCustomerUseCase>();
         services.AddScoped<IGetCustomerUseCase, GetCustomerUseCase>();
         services.AddScoped<IGetCustomersUseCase, GetCustomersUseCase>();
@@ -74,14 +89,17 @@ public static class DependencyInjection
         services.AddScoped<ICreateServiceOrderUseCase, CreateServiceOrderUseCase>();
         services.AddScoped<IGetServiceOrderUseCase, GetServiceOrderUseCase>();
         services.AddScoped<IGetServiceOrdersUseCase, GetServiceOrdersUseCase>();
+        services.AddScoped<IGetServiceOrderStatusUseCase, GetServiceOrderStatusUseCase>();
         services.AddScoped<IStartDiagnosisUseCase, StartDiagnosisUseCase>();
         services.AddScoped<IAddBudgetUseCase, AddBudgetUseCase>();
-        services.AddScoped<IApproveServiceOrderUseCase, ApproveServiceOrderUseCase>();
-        services.AddScoped<IRejectServiceOrderUseCase, RejectServiceOrderUseCase>();
+        services.AddScoped<IProcessBudgetDecisionUseCase, ProcessBudgetDecisionUseCase>();
         services.AddScoped<ICompleteServiceOrderUseCase, CompleteServiceOrderUseCase>();
         services.AddScoped<IDeliverServiceOrderUseCase, DeliverServiceOrderUseCase>();
         services.AddScoped<ITrackServiceOrdersUseCase, TrackServiceOrdersUseCase>();
+    }
 
-        return services;
+    private static void AddEvents(this IServiceCollection services)
+    {
+        services.AddScoped<IDomainEventHandler<ServiceOrderStatusChangedEvent>, SendStatusChangedEmailHandler>();
     }
 }

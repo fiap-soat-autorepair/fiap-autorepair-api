@@ -12,6 +12,8 @@ namespace Fiap.Workshop.Infrastructure.IoC;
 [ExcludeFromCodeCoverage]
 public static class DependencyInjection
 {
+    public const string ReadinessTag = "ready";
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddRepositories(configuration);
@@ -23,13 +25,18 @@ public static class DependencyInjection
         return services;
     }
 
-    private static IServiceCollection AddRepositories(this IServiceCollection services, IConfiguration config)
+    private static void AddRepositories(this IServiceCollection services, IConfiguration config)
     {
         var connectionString = config.GetConnectionString("DefaultConnection");
         services.AddDbContext<AppDbContext>(options =>
         {
-            options.UseSqlServer(connectionString);
+            // Nova tentativa em erro transitório: o Azure SQL serverless recusa conexões enquanto retoma
+            // do auto-pause (~1 min). Seguro porque nenhum repositório abre transação manual.
+            options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure());
         });
+
+        services.AddHealthChecks()
+            .AddDbContextCheck<AppDbContext>("database", tags: [ReadinessTag]);
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
@@ -37,16 +44,15 @@ public static class DependencyInjection
         services.AddScoped<IInventoryItemRepository, InventoryItemRepository>();
         services.AddScoped<IServiceRepository, ServiceRepository>();
         services.AddScoped<IServiceOrderRepository, ServiceOrderRepository>();
-
-        return services;
+        services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
     }
 
-    private static IServiceCollection AddServices(this IServiceCollection services)
+    private static void AddServices(this IServiceCollection services)
     {
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IJwtService, JwtService>();
-
-        return services;
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+        services.AddScoped<IEmailService, SmtpEmailService>();
     }
 }

@@ -1,0 +1,106 @@
+name: CI/CD - Main
+
+# A main é a branch de produção. O deploy no cluster volta no ticket 52 (AKS, ambiente "producao");
+# até lá este pipeline termina na imagem publicada no GHCR.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/fiap-soat-autorepair/fiap-autorepair-api
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci-tests.yml
+
+  sonarqube-cloud:
+    name: SonarQube Cloud Analysis
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache SonarQube Cloud packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+
+      - name: Install SonarScanner and Coverlet
+        run: |
+          dotnet tool install --global dotnet-sonarscanner
+          dotnet tool install --global coverlet.console
+
+      - name: Restore
+        run: dotnet restore Fiap.Workshop.slnx
+
+      - name: Begin analysis
+        run: >
+          dotnet sonarscanner begin
+          /k:"fiap-soat-autorepair_fiap-autorepair-api"
+          /o:"fiap-soat-autorepair"
+          /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+          /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.inclusions="src/Fiap.Workshop.Domain/**,src/Fiap.Workshop.Application/**"
+          /d:sonar.cs.opencover.reportsPaths="coverage.xml"
+
+      - name: Build
+        run: dotnet build Fiap.Workshop.slnx --no-restore --configuration Release
+
+      - name: Run unit tests with coverage
+        run: >
+          coverlet
+          tests/Fiap.Workshop.UnitTests/bin/Release/net10.0/Fiap.Workshop.UnitTests.dll
+          --target "dotnet"
+          --targetargs "test tests/Fiap.Workshop.UnitTests/Fiap.Workshop.UnitTests.csproj --no-build --configuration Release"
+          -f=opencover
+          -o="coverage.xml"
+
+      - name: End analysis
+        run: dotnet sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+
+  docker-image:
+    name: Build and Push Docker Image
+    runs-on: ubuntu-latest
+    needs: ci
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest

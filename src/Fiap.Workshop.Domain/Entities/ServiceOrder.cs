@@ -1,6 +1,7 @@
 using Fiap.Workshop.Domain.Abstractions;
 using Fiap.Workshop.Domain.Enums;
 using Fiap.Workshop.Domain.Errors;
+using Fiap.Workshop.Domain.Events;
 
 namespace Fiap.Workshop.Domain.Entities;
 
@@ -52,150 +53,47 @@ public class ServiceOrder(
 
     public void StartDiagnosis(string diagnoseDescription, Guid changedBy)
     {
-        if (Status != ServiceOrderStatus.Received)
-        {
-            throw new DomainException(
-                string.Format(
-                    ServiceOrderErrors.InvalidStatusTransition,
-                    Status,
-                    ServiceOrderStatus.Diagnosing
-                )
-            );
-        }
-
-        var previousStatus = Status;
+        EnsureCanTransitionTo(ServiceOrderStatus.Diagnosing, ServiceOrderStatus.Received);
 
         DiagnoseDescription = diagnoseDescription;
-        Status = ServiceOrderStatus.Diagnosing;
 
-        _statusHistory.Add(
-            new ServiceOrderStatusHistory(
-                Guid.NewGuid(),
-                Id,
-                previousStatus,
-                Status,
-                changedBy,
-                DateTime.Now
-            )
-        );
-
-        SetUpdatedAt();
+        ChangeStatus(ServiceOrderStatus.Diagnosing, changedBy);
     }
 
     public void AddBudget(IEnumerable<ServiceOrderService> services, IEnumerable<ServiceOrderPart> parts, Guid changedBy)
     {
-        if (Status != ServiceOrderStatus.Diagnosing)
-        {
-            throw new DomainException(
-                string.Format(
-                    ServiceOrderErrors.InvalidStatusTransition,
-                    Status,
-                    ServiceOrderStatus.AwaitingApproval
-                )
-            );
-        }
+        EnsureCanTransitionTo(ServiceOrderStatus.AwaitingApproval, ServiceOrderStatus.Diagnosing);
 
         var servicesList = services.ToList();
         var partsList = parts.ToList();
 
-        var subtotal = servicesList.Sum(service => service.UnitPrice * service.Quantity)
-            + partsList.Sum(part => part.UnitPrice * part.Quantity);
-
-        var previousStatus = Status;
-
         AddServices(servicesList);
         AddParts(partsList);
 
-        Subtotal = subtotal;
-        Total = subtotal;
-        Status = ServiceOrderStatus.AwaitingApproval;
+        Subtotal = servicesList.Sum(service => service.UnitPrice * service.Quantity)
+            + partsList.Sum(part => part.UnitPrice * part.Quantity);
+        Total = Subtotal;
 
-        _statusHistory.Add(
-            new ServiceOrderStatusHistory(
-                Guid.NewGuid(),
-                Id,
-                previousStatus,
-                Status,
-                changedBy,
-                DateTime.Now
-            )
-        );
-
-        SetUpdatedAt();
+        ChangeStatus(ServiceOrderStatus.AwaitingApproval, changedBy);
     }
 
     public void Approve(Guid changedBy)
     {
-        if (Status != ServiceOrderStatus.AwaitingApproval)
-        {
-            throw new DomainException(
-                string.Format(
-                    ServiceOrderErrors.InvalidStatusTransition,
-                    Status,
-                    ServiceOrderStatus.InProgress
-                )
-            );
-        }
+        EnsureCanTransitionTo(ServiceOrderStatus.InProgress, ServiceOrderStatus.AwaitingApproval);
 
-        var previousStatus = Status;
-        Status = ServiceOrderStatus.InProgress;
-
-        _statusHistory.Add(
-            new ServiceOrderStatusHistory(
-                Guid.NewGuid(),
-                Id,
-                previousStatus,
-                Status,
-                changedBy,
-                DateTime.Now
-            )
-        );
-
-        SetUpdatedAt();
+        ChangeStatus(ServiceOrderStatus.InProgress, changedBy);
     }
 
     public void Reject(Guid changedBy)
     {
-        if (Status != ServiceOrderStatus.AwaitingApproval)
-        {
-            throw new DomainException(
-                string.Format(
-                    ServiceOrderErrors.InvalidStatusTransition,
-                    Status,
-                    ServiceOrderStatus.Cancelled
-                )
-            );
-        }
+        EnsureCanTransitionTo(ServiceOrderStatus.Cancelled, ServiceOrderStatus.AwaitingApproval);
 
-        var previousStatus = Status;
-        Status = ServiceOrderStatus.Cancelled;
-
-        _statusHistory.Add(
-            new ServiceOrderStatusHistory(
-                Guid.NewGuid(),
-                Id,
-                previousStatus,
-                Status,
-                changedBy,
-                DateTime.Now
-            )
-        );
-
-        SetUpdatedAt();
+        ChangeStatus(ServiceOrderStatus.Cancelled, changedBy);
     }
 
     public void Complete(IReadOnlyCollection<(Guid ServiceOrderServiceId, short ActualDuration)> durations, Guid changedBy)
     {
-        if (Status != ServiceOrderStatus.InProgress)
-        {
-            throw new DomainException(
-                string.Format(
-                    ServiceOrderErrors.InvalidStatusTransition,
-                    Status,
-                    ServiceOrderStatus.Completed
-                )
-            );
-        }
+        EnsureCanTransitionTo(ServiceOrderStatus.Completed, ServiceOrderStatus.InProgress);
 
         var serviceIds = _services.Select(service => service.Id).ToHashSet();
         var durationIds = durations.Select(duration => duration.ServiceOrderServiceId).ToHashSet();
@@ -208,48 +106,49 @@ public class ServiceOrder(
         foreach (var service in _services)
             service.RecordActualDuration(durationsById[service.Id]);
 
-        var previousStatus = Status;
-        Status = ServiceOrderStatus.Completed;
-
-        _statusHistory.Add(
-            new ServiceOrderStatusHistory(
-                Guid.NewGuid(),
-                Id,
-                previousStatus,
-                Status,
-                changedBy,
-                DateTime.Now
-            )
-        );
-
-        SetUpdatedAt();
+        ChangeStatus(ServiceOrderStatus.Completed, changedBy);
     }
 
     public void Deliver(Guid changedBy)
     {
-        if (Status != ServiceOrderStatus.Completed && Status != ServiceOrderStatus.Cancelled)
-        {
-            throw new DomainException(
-                string.Format(
-                    ServiceOrderErrors.InvalidStatusTransition,
-                    Status,
-                    ServiceOrderStatus.Delivered
-                )
-            );
-        }
+        EnsureCanTransitionTo(ServiceOrderStatus.Delivered, ServiceOrderStatus.Completed, ServiceOrderStatus.Cancelled);
 
-        var previousStatus = Status;
-        Status = ServiceOrderStatus.Delivered;
         ClosedAt = DateTime.Now;
+
+        ChangeStatus(ServiceOrderStatus.Delivered, changedBy);
+    }
+
+    private void EnsureCanTransitionTo(ServiceOrderStatus newStatus, params ReadOnlySpan<ServiceOrderStatus> allowedCurrentStatuses)
+    {
+        if (!allowedCurrentStatuses.Contains(Status))
+            throw new DomainException(string.Format(ServiceOrderErrors.InvalidStatusTransition, Status, newStatus));
+    }
+
+    private void ChangeStatus(ServiceOrderStatus newStatus, Guid changedBy)
+    {
+        var previousStatus = Status;
+        var changedAt = DateTime.Now;
+
+        Status = newStatus;
 
         _statusHistory.Add(
             new ServiceOrderStatusHistory(
                 Guid.NewGuid(),
                 Id,
                 previousStatus,
-                Status,
+                newStatus,
                 changedBy,
-                DateTime.Now
+                changedAt
+            )
+        );
+
+        RaiseDomainEvent(
+            new ServiceOrderStatusChangedEvent(
+                Id,
+                CustomerId,
+                previousStatus,
+                newStatus,
+                changedAt
             )
         );
 

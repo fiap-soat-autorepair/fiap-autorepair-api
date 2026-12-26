@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Fiap.Workshop.Application.Interfaces.Services;
 using Fiap.Workshop.Application.IoC;
 using Fiap.Workshop.Infrastructure.IoC;
 using Microsoft.Data.SqlClient;
@@ -8,7 +9,7 @@ using Xunit;
 
 namespace Fiap.Workshop.IntegrationTests.Fixtures;
 
-public sealed class DatabaseFixture : IAsyncLifetime
+public sealed partial class DatabaseFixture : IAsyncLifetime
 {
     private const string DefaultMasterConnectionString =
         "Server=localhost,14330;User Id=sa;Password=Integration@Test123;TrustServerCertificate=True;";
@@ -35,7 +36,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
                 ["Jwt:SecretKey"] = "integration-test-secret-key-min-32-chars!!",
                 ["Jwt:Issuer"] = "test-issuer",
                 ["Jwt:Audience"] = "test-audience",
-                ["Jwt:ExpirationInMinutes"] = "60"
+                ["Jwt:ExpirationInMinutes"] = "60",
+                ["Jwt:RefreshTokenExpirationInDays"] = "7"
             })
             .Build();
 
@@ -45,6 +47,9 @@ public sealed class DatabaseFixture : IAsyncLifetime
         services.AddApplication();
         services.AddInfrastructure(configuration);
 
+        services.AddSingleton<FakeEmailService>();
+        services.AddSingleton<IEmailService>(provider => provider.GetRequiredService<FakeEmailService>());
+
         Services = services.BuildServiceProvider();
     }
 
@@ -52,12 +57,15 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     private const string TestDatabaseName = "IntegrationTestsDb";
 
+    [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex GoBatchSeparator();
+
     private static async Task ExecuteInitScriptAsync(string connectionString)
     {
         var sqlPath = Path.Combine(AppContext.BaseDirectory, "sql", "init.sql");
         var sql = await File.ReadAllTextAsync(sqlPath);
         sql = sql.Replace("$(DatabaseName)", TestDatabaseName);
-        var batches = Regex.Split(sql, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+        var batches = GoBatchSeparator().Split(sql);
 
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();

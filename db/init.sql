@@ -52,6 +52,25 @@ BEGIN
 END
 GO
 
+-- Seed do usuário de sistema, autor (ChangedBy) das decisões de orçamento recebidas pelo webhook:
+-- ServiceOrderStatusHistories.ChangedBy tem FK para Users e a chamada externa não tem usuário.
+-- Id fixo porque o código precisa referenciá-lo. Role System não passa em nenhuma policy, e o
+-- hash é de uma senha aleatória descartada na geração — ninguém consegue logar com ele.
+IF NOT EXISTS (SELECT 1 FROM Users WHERE Id = '2f31de13-df54-4036-a42a-59940c7796d3')
+BEGIN
+    INSERT INTO Users (Id, Email, Name, Password, Role, CreatedAt, UpdatedAt)
+    VALUES (
+        '2f31de13-df54-4036-a42a-59940c7796d3',
+        'webhook@system.local',
+        N'Integração de orçamentos',
+        '$2a$12$9Bsk3OG5pOJvv8sC4BMjhesWkcZFWjph5VH1XCPvaFfZ5hqccqpJ2',
+        'System',
+        GETDATE(),
+        GETDATE()
+    );
+END
+GO
+
 IF NOT EXISTS (SELECT * FROM sysobjects WHERE name = 'Customers' AND xtype = 'U')
 BEGIN
     CREATE TABLE Customers (
@@ -249,5 +268,26 @@ BEGIN
 
     CREATE INDEX IX_ServiceOrderStatusHistories_ServiceOrderId ON ServiceOrderStatusHistories (ServiceOrderId);
     CREATE INDEX IX_ServiceOrderStatusHistories_ChangedBy ON ServiceOrderStatusHistories (ChangedBy);
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name = 'RefreshTokens' AND xtype = 'U')
+BEGIN
+    CREATE TABLE RefreshTokens (
+        Id                UNIQUEIDENTIFIER NOT NULL,
+        UserId            UNIQUEIDENTIFIER NOT NULL,
+        TokenHash         NVARCHAR(64)     NOT NULL,
+        ExpiresAt         DATETIME2        NOT NULL,
+        RevokedAt         DATETIME2        NULL,
+        ReplacedByTokenId UNIQUEIDENTIFIER NULL,
+        CreatedAt         DATETIME2        NOT NULL,
+        UpdatedAt         DATETIME2        NOT NULL,
+        CONSTRAINT PK_RefreshTokens PRIMARY KEY (Id),
+        CONSTRAINT FK_RefreshTokens_Users_UserId FOREIGN KEY (UserId)
+            REFERENCES Users (Id) ON DELETE CASCADE
+    );
+
+    CREATE UNIQUE INDEX IX_RefreshTokens_TokenHash ON RefreshTokens (TokenHash);
+    CREATE INDEX IX_RefreshTokens_UserId ON RefreshTokens (UserId);
 END
 GO

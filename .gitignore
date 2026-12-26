@@ -427,3 +427,16 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Entrega da Fase 1: vídeo e zip passam do limite de 100 MB do GitHub
+docs/entrega-fase-1/*.mp4
+docs/entrega-fase-1/*.zip
+
+# Terraform: o código foi para os repos de infraestrutura (Fase 3); as regras continuam para que o
+# estado local antigo (infra/terraform.tfstate, com segredos) nunca seja versionado por engano
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+tfplan*
+!*.tfvars.example
