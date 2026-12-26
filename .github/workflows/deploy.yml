@@ -1,0 +1,82 @@
+name: Deploy
+
+# Deploy da API no AKS (ticket 52), chamado pelo CI da develop (hom) e da main (prod) depois que a
+# imagem do commit foi publicada no GHCR. Segredos vêm do Key Vault compartilhado; a entrada na Azure
+# é por OIDC (identidade do bootstrap, repo fiap-autorepair-infra-k8s).
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "hom ou prod"
+        type: string
+        required: true
+      image-tag:
+        description: "Tag da imagem no GHCR (o SHA do commit)"
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AKS_RESOURCE_GROUP: rg-autorepair-aks
+  AKS_NAME: aks-autorepair
+  KEY_VAULT_NAME: ${{ vars.KEY_VAULT_NAME }}
+  ENVIRONMENT: ${{ inputs.environment }}
+  NAMESPACE: autorepair-${{ inputs.environment }}
+
+jobs:
+  deploy:
+    name: Deploy (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'prod' && 'producao' || 'homologacao' }}
+    concurrency:
+      group: deploy-api-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Cluster credentials
+        run: az aks get-credentials --resource-group "$AKS_RESOURCE_GROUP" --name "$AKS_NAME" --overwrite-existing
+
+      - name: Namespace, secrets and schema scripts
+        run: bash k8s/scripts/prepare-namespace.sh
+
+      - name: Apply
+        env:
+          IMAGE_TAG: ${{ inputs.image-tag }}
+        run: |
+          # Job é imutável: recriar a cada deploy reaplica os scripts (idempotentes).
+          kubectl -n "$NAMESPACE" delete job db-init --ignore-not-found
+          sed -i "s/newTag: IMAGE_TAG/newTag: $IMAGE_TAG/" k8s/components/azure/kustomization.yaml
+          kubectl apply -k "k8s/overlays/$ENVIRONMENT"
+
+      - name: Wait for the schema and the rollout
+        run: |
+          kubectl -n "$NAMESPACE" wait --for=condition=complete job/db-init --timeout=10m \
+            || { kubectl -n "$NAMESPACE" logs job/db-init --tail=50; exit 1; }
+          kubectl -n "$NAMESPACE" rollout status deployment/api --timeout=10m
+
+      # Pelo gateway, como o cliente chama: confirma APIM -> ingress -> API -> banco.
+      - name: Smoke test through the gateway
+        run: |
+          gateway=$(az apim list --resource-group "$AKS_RESOURCE_GROUP" --query "[0].gatewayUrl" -o tsv)
+          url="$gateway/$ENVIRONMENT/api/v1/service-orders/lookup?document=52998224725&licensePlate=ABC1D23"
+          for attempt in $(seq 1 12); do
+            status=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+            echo "Tentativa $attempt: HTTP $status"
+            if [[ "$status" == "200" ]]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "O gateway não respondeu 200 em $url" >&2
+          exit 1
