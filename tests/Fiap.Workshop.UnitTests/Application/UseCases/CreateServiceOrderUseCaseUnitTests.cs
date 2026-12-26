@@ -44,6 +44,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
         "11144477735",
         "jane@example.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );

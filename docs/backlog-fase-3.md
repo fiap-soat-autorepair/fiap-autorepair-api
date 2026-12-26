@@ -8,8 +8,8 @@
 
 | # | Feature | Repo | Depende de | Status |
 |---|---|---|---|---|
-| 43 | Reorganização do repo da API e fluxo de branches | api | — | 🚧 em andamento |
-| 44 | Login por CPF — mudanças na API | api | — | ⏳ a decidir |
+| 43 | Reorganização do repo da API e fluxo de branches | api | — | ✅ concluído |
+| 44 | Login por CPF — mudanças na API | api | — | ✅ concluído |
 | 45 | Function de autenticação por CPF | auth-function | 44 | ⏳ |
 | 46 | Observabilidade no código (logs JSON, traces, métricas de negócio) | api, auth-function | 45 | ⏳ |
 | 47 | Modelagem do banco — ajustes, diagrama ER e justificativa | api | 44 | ⏳ |
@@ -33,7 +33,7 @@
 - **Organização no GitHub `fiap-soat-autorepair`**, com 4 repositórios públicos: `fiap-autorepair-api` (este, transferido e renomeado de `fiap-postgraduated-workshop`), `fiap-autorepair-auth-function`, `fiap-autorepair-infra-k8s` e `fiap-autorepair-infra-database`. O namespace do código continua `Fiap.Workshop.*`: renomear mexeria em todos os arquivos, no Docker, no K8s e no CI, sem ganho para a entrega. "Workshop" foi descartado no nome dos repositórios por soar como curso/seminário em inglês.
 - **Ambientes:** `develop` → homologação e `main` → produção, nos 4 repos (GitHub Environments `homologacao` e `producao`, já criados). Homologação e produção ficam **no mesmo AKS, em namespaces separados**: dois clusters dobrariam o custo e estourariam a cota de vCPUs. Nos repos de Terraform, a `develop` roda `plan` e a `main` roda `apply`. Essa leitura do enunciado vai num ADR.
 - **Já configurado na organização:** rulesets de proteção (`main` e `develop` só por PR) nos 4 repos, time `avaliadores` com leitura e convite ao `soat-architecture` (pendente de aceite), Actions podendo criar PRs e aprovação obrigatória para PRs de colaboradores externos.
-- **Decisões por ticket (2026-12-25):** o usuário aceitou as propostas do assistente para os tickets 45 a 54, sem alterar nenhuma; as alternativas descartadas ficam registradas em cada ticket. O ticket 44 continua em aberto, para discussão própria.
+- **Decisões por ticket (2026-12-25):** o usuário aceitou as propostas do assistente para os tickets 45 a 54, sem alterar nenhuma; as alternativas descartadas ficam registradas em cada ticket. O ticket 44 foi discutido à parte em 2026-12-26 (decisões no próprio ticket).
 
 ## Ticket 43: Reorganização do repo da API e fluxo de branches
 
@@ -48,16 +48,24 @@
 - Exigir os checks do CI no ruleset
 - Atualizar a descrição do repositório (ainda menciona "Phase 1")
 
+**Resultado (2026-12-26):** PRs #94 e #95 mesclados; `main` é a branch padrão; a `release` foi apagada e o snapshot da Fase 2 ficou na branch `entrega-fase-2/api`; o ruleset exige `CI / Build`, `CI / Unit Tests` e `CI / Integration Tests`; só o `SONAR_TOKEN` restou nos segredos; a imagem no GHCR da organização é pública. Pendente do lado do usuário: reimportar o projeto no SonarCloud (até lá, o job do Sonar falha na `main`).
+
 ## Ticket 44: Login por CPF — mudanças na API
 
 **Descrição:** preparar a API para aceitar o token emitido pela function e definir o que esse token protege.
 
-**A decidir:**
-1. **Status do cliente.** `Customer` não tem status, e a function precisa checá-lo. Proposta, consistente com `Service`/`InventoryItem`: `Customer.IsActive`, com rotas de ativar/desativar para o atendente, para o campo ter um caminho real de escrita.
-2. **O que o token do cliente protege.** Hoje o cliente só usa a consulta anônima (`GET /service-orders/lookup`, CPF/CNPJ + placa). Candidatas: (a) "minhas OS" com o token, no lugar da consulta anônima ou junto dela; (b) o cliente aprovar/recusar o orçamento direto. Atenção ao (b): `ServiceOrderStatusHistories.ChangedBy` tem FK para `Users`, e o cliente não é um `User`.
-3. **Funcionários.** Proposta: continuam com e-mail e senha na própria API; o CPF vale só para o cliente. Alternativa: levar todo o login para a function.
+**Decidido (2026-12-26):**
+1. **Status do cliente:** `Customer.IsActive` (padrão `true`), alterado **só** pelas rotas `POST /customers/{id}/activation` e `POST /customers/{id}/deactivation` (Attendant/Admin). O `PUT /customers/{id}` não mexe no status. O assistente tinha recomendado seguir `Service`/`InventoryItem`, que trocam `IsActive` pelo `PUT`. O usuário decidiu por rotas próprias: desativar um cliente bloqueia o login dele, e o fluxo precisa de tratamento de segurança próprio.
+2. **O token do cliente** serve para ele consultar as próprias OS e aprovar ou recusar o orçamento. A aprovação reaproveita o `ProcessBudgetDecisionUseCase`, com checagem de que a OS é do cliente do token, e fica registrada no usuário de sistema, como no webhook. Rejeitado: autor polimórfico no histórico (`ChangedByCustomerId`), porque registraria o mesmo fato de dois jeitos enquanto o webhook continuar gravando `System`.
+3. **Funcionários** continuam com e-mail e senha na API; o CPF vale só para o cliente.
+4. **Autorização:** uma policy de funcionário vira a padrão de toda rota autenticada, e as rotas do cliente exigem uma policy própria (role `Customer` + claim `customer_id`). Assim uma rota nova já nasce fechada para o token do cliente.
 
-**Achado que entra aqui de qualquer forma:** várias rotas usam `RequireAuthorization()` sem policy (GET de OS, serviços e peças, `PATCH /users/{id}/password`). Um token de cliente assinado com a mesma chave abriria essas rotas. Elas precisam passar a exigir um papel de funcionário.
+5. **Consulta anônima** (`GET /service-orders/lookup`, CPF/CNPJ + placa) convive com as rotas autenticadas do cliente (decisão do usuário na etapa 3).
+6. **Cliente ativo** é conferido a cada requisição pela policy `CustomerOnly` (decisão do usuário na etapa 3), e não em cada use case.
+
+**Etapas:** (1) status do cliente; (2) policies e fechamento das rotas sem policy; (3) consulta das próprias OS; (4) decisão de orçamento pelo cliente; (5) README, CONTEXT e backlog.
+
+**Resultado (2026-12-26):** rotas `POST /customers/{id}/activation` e `/deactivation`; policies `StaffOnly` (padrão e fallback) e `CustomerOnly` (com checagem de cliente ativo no banco); `GET /me/service-orders`, `GET /me/service-orders/{id}` e `POST /me/service-orders/{id}/budget-decision`; primeiros testes funcionais do projeto. Contrato do token para o ticket 45: mesma chave, issuer e audience da API, claims `sub`, `customer_id` e `role: "Customer"` (detalhes no `CONTEXT.md`, §6 «Login por CPF»).
 
 ## Ticket 45: Function de autenticação por CPF
 

@@ -37,6 +37,7 @@ public class GetCustomerUseCaseUnitTests : LoggerTestBase<GetCustomerUseCase>
         "11144477735",
         "jane.doe@email.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );

@@ -58,6 +58,7 @@ public class TrackServiceOrdersUseCaseUnitTests : LoggerTestBase<TrackServiceOrd
         document,
         "jane@example.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );

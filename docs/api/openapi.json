@@ -497,6 +497,110 @@
         }
       }
     },
+    "/api/v1/customers/{customerId}/activation": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Activates a customer.",
+        "description": "Reactivates an inactive customer, allowing them to sign in with their CPF again. Only this route changes the customer's status; the update route never does. Idempotent: activating an already active customer returns 200 with the message \"Customer already active\" and no changes. Fails if the customer does not exist.",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{customerId}/deactivation": {
+      "post": {
+        "tags": [
+          "Customers"
+        ],
+        "summary": "Deactivates a customer.",
+        "description": "Deactivates a customer, blocking them from signing in with their CPF. The customer's record, vehicles and service orders are kept. Only this route changes the customer's status; the update route never does. Idempotent: deactivating an already inactive customer returns 200 with the message \"Customer already inactive\" and no changes. Fails if the customer does not exist.",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeactivateCustomerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vehicles": {
       "get": {
         "tags": [
@@ -1496,10 +1600,152 @@
           }
         }
       }
+    },
+    "/api/v1/me/service-orders": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Gets the authenticated customer's service orders.",
+        "description": "Requires a customer token (issued by the CPF sign-in function). Returns every service order of the customer in the token, in any status, newest first, without internal staff data. Returns an empty array if the customer has none. An inactive customer gets 403.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/me/service-orders/{serviceOrderId}": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Gets one of the authenticated customer's service orders.",
+        "description": "Requires a customer token (issued by the CPF sign-in function). Returns the service order only if it belongs to the customer in the token; an order of another customer returns the same 404 as a missing one, so its existence is never leaked. An inactive customer gets 403.",
+        "parameters": [
+          {
+            "name": "serviceOrderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/me/service-orders/{serviceOrderId}/budget-decision": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Approves or rejects the budget of one of the authenticated customer's service orders.",
+        "description": "Requires a customer token (issued by the CPF sign-in function). Same rules as the budget decision webhook: the order must be in AwaitingApproval; Approved (0) commits the reserved inventory stock and moves the order to InProgress; Rejected (1) releases the reservation and moves it to Cancelled. The status history records the system user, as for the webhook, and the customer is recorded in the application log. Idempotent: replaying the same decision returns 200 with the message \"Budget decision already applied\". An order of another customer returns the same 400 as a missing one (\"Unable to find service order\"). An inactive customer gets 403.",
+        "parameters": [
+          {
+            "name": "serviceOrderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerBudgetDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ActivateCustomerRequest": {
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "AddBudgetPartItemRequest": {
         "required": [
           "inventoryItemId",
@@ -1902,6 +2148,38 @@
           }
         }
       },
+      "CustomerBudgetDecisionRequest": {
+        "required": [
+          "correlationId",
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BudgetDecision"
+              }
+            ]
+          }
+        }
+      },
+      "DeactivateCustomerRequest": {
+        "type": "object",
+        "properties": {
+          "correlationId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "DeliverServiceOrderRequest": {
         "type": "object",
         "properties": {
@@ -2229,6 +2507,9 @@
     },
     {
       "name": "Webhooks"
+    },
+    {
+      "name": "Me"
     }
   ]
 }

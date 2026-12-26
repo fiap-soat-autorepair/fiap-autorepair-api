@@ -20,7 +20,7 @@ public sealed class ServiceOrderRepositoryTests(DatabaseFixture fixture)
     {
         var customer = new Customer(
             Guid.NewGuid(), "SO Customer", TestData.ShortString(14), TestData.Email(), TestData.ShortString(15),
-            DateTime.UtcNow, DateTime.UtcNow);
+            true, DateTime.UtcNow, DateTime.UtcNow);
 
         var vehicle = new Vehicle(
             Guid.NewGuid(), customer.Id, TestData.ShortString(10).ToUpperInvariant(), "Brand", "Model",
@@ -419,6 +419,44 @@ public sealed class ServiceOrderRepositoryTests(DatabaseFixture fixture)
         Assert.NotNull(found);
         var match = Assert.Single(found!);
         Assert.Equal(serviceOrder.Id, match.Id);
+    }
+
+    [Fact(DisplayName = "ServiceOrderRepository >> Should retrieve all by customer id >> When customer has service orders")]
+    public async Task ServiceOrderRepository_ShouldRetrieveAllByCustomerId_WhenCustomerHasServiceOrders()
+    {
+        // Arrange
+        var (customer, vehicle, user) = await SeedServiceOrderDependenciesAsync();
+        var first = CreateServiceOrder(customer, vehicle, user);
+        var second = CreateServiceOrder(customer, vehicle, user, status: ServiceOrderStatus.Delivered);
+        await SeedServiceOrderAsync(first);
+        await SeedServiceOrderAsync(second);
+
+        var (otherCustomer, otherVehicle, otherUser) = await SeedServiceOrderDependenciesAsync();
+        await SeedServiceOrderAsync(CreateServiceOrder(otherCustomer, otherVehicle, otherUser));
+
+        // Act
+        IReadOnlyCollection<ServiceOrder>? found = null;
+        await WithScopeAsync<IServiceOrderRepository>(async repo =>
+            found = await repo.GetAllByCustomerIdAsync(customer.Id, CancellationToken.None));
+
+        // Assert
+        Assert.NotNull(found);
+        Assert.Equal(2, found!.Count);
+        Assert.Contains(found, serviceOrder => serviceOrder.Id == first.Id);
+        Assert.Contains(found, serviceOrder => serviceOrder.Id == second.Id);
+    }
+
+    [Fact(DisplayName = "ServiceOrderRepository >> Should return empty >> When customer has no service orders")]
+    public async Task ServiceOrderRepository_ShouldReturnEmpty_WhenCustomerHasNoServiceOrders()
+    {
+        // Act
+        IReadOnlyCollection<ServiceOrder>? found = null;
+        await WithScopeAsync<IServiceOrderRepository>(async repo =>
+            found = await repo.GetAllByCustomerIdAsync(Guid.NewGuid(), CancellationToken.None));
+
+        // Assert
+        Assert.NotNull(found);
+        Assert.Empty(found!);
     }
 
     [Fact(DisplayName = "ServiceOrderRepository >> Should return empty >> When vehicle has no service orders")]

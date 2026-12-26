@@ -3,6 +3,7 @@ using Fiap.Workshop.Application.DTOs.Customer;
 using Fiap.Workshop.Application.Interfaces.Repositories;
 using Fiap.Workshop.Application.Interfaces.UseCases;
 using Fiap.Workshop.Application.UseCases.Customers.CreateCustomer.Boundaries;
+using Fiap.Workshop.Application.UseCases.Customers.DeactivateCustomer.Boundaries;
 using Fiap.Workshop.Application.UseCases.Customers.UpdateCustomer.Boundaries;
 using Fiap.Workshop.IntegrationTests.Fixtures;
 using FluentAssertions;
@@ -115,5 +116,30 @@ public sealed class UpdateCustomerUseCaseIntegrationTests(DatabaseFixture fixtur
         result.ErrorMessages.Should().ContainSingle()
             .Which.Should().Be($"Customer with phone {other.Phone} already exists.");
         result.Result.Should().BeNull();
+    }
+
+    [Fact(DisplayName = "UpdateCustomerUseCase >> Should keep customer inactive >> When customer was deactivated")]
+    public async Task Handle_ShouldKeepCustomerInactive_WhenCustomerWasDeactivated()
+    {
+        // Arrange
+        var created = await CreateCustomerAsync();
+        using (var deactivateScope = fixture.Services.CreateScope())
+        {
+            var deactivateUseCase = deactivateScope.ServiceProvider.GetRequiredService<IDeactivateCustomerUseCase>();
+            await deactivateUseCase.Handle(new DeactivateCustomerInput(Guid.NewGuid(), created.Id, Guid.NewGuid()), CancellationToken.None);
+        }
+        var input = new UpdateCustomerInput(Guid.NewGuid(), created.Id, "Updated Name", created.Email, created.Phone);
+
+        // Act
+        var result = await HandleAsync(input);
+
+        // Assert
+        result.ErrorMessages.Should().BeEmpty();
+        result.Result.Should().BeOfType<CustomerResponse>().Which.IsActive.Should().BeFalse();
+
+        using var scope = fixture.Services.CreateScope();
+        var customerRepository = scope.ServiceProvider.GetRequiredService<ICustomerRepository>();
+        var found = await customerRepository.GetByIdAsync(created.Id, CancellationToken.None);
+        found!.IsActive.Should().BeFalse();
     }
 }

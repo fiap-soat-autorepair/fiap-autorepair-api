@@ -3,5 +3,6 @@ namespace Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision
 public sealed record ProcessBudgetDecisionInput(
     Guid CorrelationId,
     Guid ServiceOrderId,
-    BudgetDecision Decision
+    BudgetDecision Decision,
+    Guid? CustomerId = null
 );

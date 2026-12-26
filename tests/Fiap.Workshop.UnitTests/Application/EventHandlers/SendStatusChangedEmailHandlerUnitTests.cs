@@ -33,6 +33,7 @@ public class SendStatusChangedEmailHandlerUnitTests : LoggerTestBase<SendStatusC
         "12345678909",
         "maria@example.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );

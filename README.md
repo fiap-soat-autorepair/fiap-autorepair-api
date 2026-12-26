@@ -41,6 +41,7 @@ Até 15 minutos, com a aplicação no ar na Azure: arquitetura, infraestrutura c
 - [Rodando os testes](#rodando-os-testes)
 - [Documentação da API (Swagger)](#documentação-da-api-swagger)
 - [Autenticação](#autenticação)
+- [Webhook de decisão do orçamento](#webhook-de-decisão-do-orçamento)
 - [Estrutura do repositório](#estrutura-do-repositório)
 
 ## Arquitetura
@@ -79,7 +80,7 @@ Regra de dependência: `Domain` não referencia nada; `Application` referencia `
 - **Veículos**: CRUD completo — criação com validação de placa (Mercosul e padrão antigo) vinculada a um cliente existente, consulta por id, listagem, atualização (placa imutável) e remoção (bloqueada com `400` se houver OS vinculada).
 - **Serviços** (catálogo): CRUD completo — criação, consulta por id, listagem, atualização (código imutável; desativar um serviço o impede de entrar em orçamentos novos) e remoção (bloqueada com `400` se o serviço já tiver sido usado em alguma OS). O tempo estimado de execução (`EstimatedDuration`) é uma média incremental que se autoatualiza a cada OS concluída, com `ExecutionCount` exposto para indicar quantas amostras embasam o número — é como o desafio pede o "monitoramento do tempo médio de execução dos serviços".
 - **Peças/Insumos** (catálogo + estoque): CRUD completo — criação, consulta por id, listagem, atualização (código e quantidades de estoque ficam de fora: estoque só muda pelo fluxo de reserva/orçamento) e remoção (bloqueada com `400` se a peça já tiver sido usada em alguma OS). Desativar uma peça a impede de entrar em orçamentos novos.
-- **Ordem de Serviço**: máquina de estados completa — `Recebida` → `Em diagnóstico` → `Aguardando aprovação` → (`Em execução` → `Finalizada` | `Cancelada`) → `Entregue`, com orçamento calculado automaticamente a partir dos serviços/peças informados, reserva e baixa real de estoque, e histórico de status registrado a cada transição. A aprovação ou recusa do orçamento é decisão do cliente e chega por um webhook chamado por um sistema externo (`POST /api/v1/webhooks/budget-decisions`, ver "Webhook de decisão do orçamento"). Listagem (`GET /api/v1/service-orders`) e detalhamento por id (`GET /api/v1/service-orders/{id}`) para gestão administrativa. Consulta pública e anônima da OS pelo cliente via CPF/CNPJ + placa (`GET /api/v1/service-orders/lookup`), sem vazar existência de cadastro.
+- **Ordem de Serviço**: máquina de estados completa — `Recebida` → `Em diagnóstico` → `Aguardando aprovação` → (`Em execução` → `Finalizada` | `Cancelada`) → `Entregue`, com orçamento calculado automaticamente a partir dos serviços/peças informados, reserva e baixa real de estoque, e histórico de status registrado a cada transição. A aprovação ou recusa do orçamento é decisão do cliente e chega por um webhook chamado por um sistema externo (`POST /api/v1/webhooks/budget-decisions`, ver "Webhook de decisão do orçamento") ou, desde a Fase 3, pela área do cliente. Listagem (`GET /api/v1/service-orders`) e detalhamento por id (`GET /api/v1/service-orders/{id}`) para gestão administrativa. Consulta pública e anônima da OS pelo cliente via CPF/CNPJ + placa (`GET /api/v1/service-orders/lookup`), sem vazar existência de cadastro.
 - **Fase 2**:
   - Consulta de status da OS: `GET /api/v1/service-orders/{id}/status`.
   - Listagem de OS (`GET /api/v1/service-orders`) ordenada por prioridade (`Em execução` > `Aguardando aprovação` > `Em diagnóstico` > `Recebida`, mais antigas primeiro), sem as OS `Finalizada` e `Entregue`. A `Cancelada` aparece por último até o carro ser retirado.
@@ -87,8 +88,12 @@ Regra de dependência: `Domain` não referencia nada; `Application` referencia `
   - E-mail ao cliente a cada mudança de status da OS (evento de domínio + MailKit; em dev e no cluster, capturado pelo Mailpit).
   - Health checks `GET /health/live` e `GET /health/ready` (este consulta o banco), usados pelas probes do Kubernetes.
   - **Abertura de OS mantida com `CustomerId` + `VehicleId`**: serviços e peças entram no orçamento, durante o diagnóstico, e não na abertura. Decisão de negócio: o orçamento reserva estoque, e só depois do diagnóstico do mecânico se sabe o que será usado; cliente e veículo já têm cadastro próprio.
+- **Fase 3**:
+  - Status do cliente (`IsActive`): muda **só** por `POST /api/v1/customers/{id}/deactivation` e `POST /api/v1/customers/{id}/activation` (Attendant/Admin). O `PUT /api/v1/customers/{id}` não altera o status. Cliente desativado não acessa as rotas do cliente, mesmo com um token ainda válido.
+  - Área do cliente, com o token emitido pela function de login por CPF (ver "Autenticação"): `GET /api/v1/me/service-orders`, `GET /api/v1/me/service-orders/{id}` e `POST /api/v1/me/service-orders/{id}/budget-decision` (aprovar ou recusar o orçamento). A consulta anônima por CPF/CNPJ + placa continua disponível.
+  - Toda rota autenticada exige papel de funcionário por padrão (política `StaffOnly`); um token de cliente só abre as rotas `/me`.
 - Schema de banco (`db/init.sql`) aplicado por um serviço de init do `docker-compose` antes da API subir — sem migration em runtime. Inclui seed idempotente do primeiro usuário Admin (bootstrap).
-- Testes unitários (Domain + Application) e projeto de testes de integração com SQL Server real via `docker-compose.tests.yml`, cobrindo os fluxos acima.
+- Testes unitários (Domain + Application), de integração com SQL Server real via `docker-compose.tests.yml` e funcionais (a API inteira em memória com `WebApplicationFactory`, cobrindo autorização, validação e a área do cliente).
 
 Ver [`CONTEXT.md`](CONTEXT.md) para o desenho técnico completo (camada por camada) e o histórico de decisões de cada ticket fechado.
 
@@ -333,7 +338,11 @@ docker compose -f docker-compose.tests.yml up -d
 dotnet test tests/Fiap.Workshop.IntegrationTests
 ```
 
-**Testes funcionais**: projeto `tests/Fiap.Workshop.FunctionalTests` existe no scaffold, mas ainda não tem testes escritos.
+**Testes funcionais** (sobem a API inteira em memória, sem banco: os repositórios usados são trocados por mocks):
+
+```bash
+dotnet test tests/Fiap.Workshop.FunctionalTests
+```
 
 ## Documentação da API (Swagger)
 
@@ -370,9 +379,22 @@ Trocar a senha (`PATCH /api/v1/users/{id}/password`) e remover o usuário encerr
 
 O `CorrelationId` esperado pela API vai no corpo da requisição (campo `correlationId`), não em um header — é um padrão presente em praticamente todos os Requests (criação e atualização de Clientes, Veículos, Serviços, Peças, Ordens de Serviço etc.), não só no cadastro de usuário.
 
+### Token do cliente (login por CPF)
+
+O cliente não tem usuário na API: ele se autentica pelo CPF numa function serverless (repositório `fiap-autorepair-auth-function`), que emite um JWT com a mesma chave, issuer e audience da API e com as claims `sub` e `customer_id` (o id do cliente) e `role: "Customer"`.
+
+| Quem | Rotas que o token abre |
+|---|---|
+| Funcionário (`Admin`, `Attendant`, `Mechanic`) | Todas as rotas autenticadas, conforme o papel. As rotas `/me` respondem `403`. |
+| Cliente (`Customer`) | Só `/api/v1/me/*`. Qualquer outra rota autenticada responde `403`. |
+
+A cada requisição numa rota `/me`, a API confere no banco se o cliente do token existe e está ativo; se não estiver, responde `403`. Assim, desativar um cliente corta o acesso na hora, sem esperar o token expirar. Uma OS de outro cliente responde como se não existisse (`404` na consulta, `400` "Unable to find service order" na decisão de orçamento).
+
+Rotas sem nenhuma regra de acesso declarada também exigem funcionário (política de fallback); as rotas públicas (login, refresh, logout, webhook, consulta anônima da OS, health checks e documentação) são liberadas explicitamente. Efeito colateral: uma rota inexistente chamada sem token responde `401`, e não `404`.
+
 ## Webhook de decisão do orçamento
 
-Quando a OS está em `Aguardando aprovação`, o sistema externo que fala com o cliente informa a decisão dele por este endpoint. Não há rota para o atendente aprovar ou recusar.
+Quando a OS está em `Aguardando aprovação`, o sistema externo que fala com o cliente informa a decisão dele por este endpoint. Desde a Fase 3, o próprio cliente também pode decidir, com o token dele, em `POST /api/v1/me/service-orders/{id}/budget-decision` (mesmas regras e mesmo autor no histórico; ver "Autenticação"). Não há rota para o atendente aprovar ou recusar.
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/webhooks/budget-decisions \

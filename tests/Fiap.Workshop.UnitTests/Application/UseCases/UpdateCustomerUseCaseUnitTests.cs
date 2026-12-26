@@ -41,6 +41,7 @@ public class UpdateCustomerUseCaseUnitTests : LoggerTestBase<UpdateCustomerUseCa
         "11144477735",
         email,
         phone,
+        true,
         DateTime.Now,
         DateTime.Now
     );

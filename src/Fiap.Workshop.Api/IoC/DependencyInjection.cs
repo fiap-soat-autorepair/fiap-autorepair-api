@@ -1,10 +1,12 @@
 using System.Text;
 using Asp.Versioning;
+using Fiap.Workshop.Api.Authorization;
 using Fiap.Workshop.Api.Filters;
 using Fiap.Workshop.Api.Handlers;
 using Fiap.Workshop.Api.Requests.Auth;
 using Fiap.Workshop.Api.Requests.Customers;
 using Fiap.Workshop.Api.Requests.InventoryItems;
+using Fiap.Workshop.Api.Requests.Me;
 using Fiap.Workshop.Api.Requests.Services;
 using Fiap.Workshop.Api.Requests.ServiceOrders;
 using Fiap.Workshop.Api.Requests.Users;
@@ -13,13 +15,16 @@ using Fiap.Workshop.Api.Requests.Webhooks;
 using Fiap.Workshop.Api.Validators.Auth;
 using Fiap.Workshop.Api.Validators.Customers;
 using Fiap.Workshop.Api.Validators.InventoryItems;
+using Fiap.Workshop.Api.Validators.Me;
 using Fiap.Workshop.Api.Validators.Services;
 using Fiap.Workshop.Api.Validators.ServiceOrders;
 using Fiap.Workshop.Api.Validators.Users;
 using Fiap.Workshop.Api.Validators.Vehicles;
 using Fiap.Workshop.Api.Validators.Webhooks;
+using Fiap.Workshop.Application.Commons;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
@@ -46,6 +51,8 @@ public static class DependencyInjection
         services.AddScoped<IValidator<LogoutRequest>, LogoutRequestValidator>();
         services.AddScoped<IValidator<CreateCustomerRequest>, CreateCustomerRequestValidator>();
         services.AddScoped<IValidator<UpdateCustomerRequest>, UpdateCustomerRequestValidator>();
+        services.AddScoped<IValidator<ActivateCustomerRequest>, ActivateCustomerRequestValidator>();
+        services.AddScoped<IValidator<DeactivateCustomerRequest>, DeactivateCustomerRequestValidator>();
         services.AddScoped<IValidator<CreateVehicleRequest>, CreateVehicleRequestValidator>();
         services.AddScoped<IValidator<UpdateVehicleRequest>, UpdateVehicleRequestValidator>();
         services.AddScoped<IValidator<CreateServiceRequest>, CreateServiceRequestValidator>();
@@ -59,14 +66,30 @@ public static class DependencyInjection
         services.AddScoped<IValidator<DeliverServiceOrderRequest>, DeliverServiceOrderRequestValidator>();
         services.AddScoped<IValidator<TrackServiceOrdersRequest>, TrackServiceOrdersRequestValidator>();
         services.AddScoped<IValidator<BudgetDecisionWebhookRequest>, BudgetDecisionWebhookRequestValidator>();
+        services.AddScoped<IValidator<CustomerBudgetDecisionRequest>, CustomerBudgetDecisionRequestValidator>();
     }
+
+    private static readonly AuthorizationPolicy StaffOnlyPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireRole("Admin", "Attendant", "Mechanic")
+        .Build();
 
     private static void AddRoles(this IServiceCollection services)
     {
+        services.AddScoped<IAuthorizationHandler, ActiveCustomerHandler>();
+
         services.AddAuthorizationBuilder()
             .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"))
             .AddPolicy("AttendantOnly", policy => policy.RequireRole("Attendant", "Admin"))
-            .AddPolicy("MechanicOnly", policy => policy.RequireRole("Mechanic", "Admin"));
+            .AddPolicy("MechanicOnly", policy => policy.RequireRole("Mechanic", "Admin"))
+            .AddPolicy("StaffOnly", StaffOnlyPolicy)
+            .AddPolicy("CustomerOnly", policy => policy
+                .RequireAuthenticatedUser()
+                .RequireRole(CustomerClaims.Role)
+                .RequireClaim(CustomerClaims.CustomerId)
+                .AddRequirements(new ActiveCustomerRequirement()))
+            .SetDefaultPolicy(StaffOnlyPolicy)
+            .SetFallbackPolicy(StaffOnlyPolicy);
     }
 
     private static void AddJwtConfig(this IServiceCollection services, IConfiguration configuration)

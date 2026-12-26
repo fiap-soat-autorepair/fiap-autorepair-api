@@ -113,6 +113,19 @@ internal sealed class ServiceOrderRepository(AppDbContext context) : Repository<
         return models.Select(model => model.MapToDomain()).ToList();
     }
 
+    public async Task<IReadOnlyCollection<ServiceOrder>> GetAllByCustomerIdAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        var models = await _context.ServiceOrders
+            .AsNoTracking()
+            .Include(so => so.Parts)
+            .Include(so => so.Services)
+            .Include(so => so.StatusHistory)
+            .Where(so => so.CustomerId == customerId)
+            .ToListAsync(cancellationToken);
+
+        return models.Select(model => model.MapToDomain()).ToList();
+    }
+
     public async Task<bool> ExistsWithVehicleIdAsync(Guid vehicleId, CancellationToken cancellationToken)
     {
         return await _context.ServiceOrders

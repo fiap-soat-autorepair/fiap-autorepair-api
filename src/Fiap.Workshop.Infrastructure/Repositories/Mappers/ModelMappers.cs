@@ -26,6 +26,7 @@ internal static class ModelMappers
             customer.Document,
             customer.Email,
             customer.Phone,
+            customer.IsActive,
             customer.CreatedAt,
             customer.UpdatedAt
         );

@@ -4,6 +4,7 @@ using Fiap.Workshop.Api.Mappers;
 using Fiap.Workshop.Api.Requests.Customers;
 using Fiap.Workshop.Application.Commons;
 using Fiap.Workshop.Application.DTOs.Customer;
+using Fiap.Workshop.Application.Interfaces.Services;
 using Fiap.Workshop.Application.Interfaces.UseCases;
 using Fiap.Workshop.Application.UseCases.Customers.DeleteCustomer.Boundaries;
 using Fiap.Workshop.Application.UseCases.Customers.GetCustomer.Boundaries;
@@ -98,6 +99,52 @@ public static class CustomersEndpoints
         .Produces<Output>(StatusCodes.Status400BadRequest)
         .RequireAuthorization("AttendantOnly")
         .WithValidation<UpdateCustomerRequest>();
+
+        group.MapPost("{customerId}/activation",
+            async (
+                [Required][FromRoute] Guid customerId,
+                [FromBody] ActivateCustomerRequest request,
+                [FromServices] IActivateCustomerUseCase useCase,
+                [FromServices] ICurrentUserService currentUser,
+                CancellationToken cancellationToken
+            ) =>
+            {
+                var result = await useCase.Handle(request.MapToInput(customerId, currentUser.UserId), cancellationToken);
+                if (!result.IsValid)
+                    return Results.BadRequest(result);
+
+                return Results.Ok(result);
+            }
+        )
+        .WithSummary("Activates a customer.")
+        .WithDescription("Reactivates an inactive customer, allowing them to sign in with their CPF again. Only this route changes the customer's status; the update route never does. Idempotent: activating an already active customer returns 200 with the message \"Customer already active\" and no changes. Fails if the customer does not exist.")
+        .Produces<Output>(StatusCodes.Status200OK)
+        .Produces<Output>(StatusCodes.Status400BadRequest)
+        .RequireAuthorization("AttendantOnly")
+        .WithValidation<ActivateCustomerRequest>();
+
+        group.MapPost("{customerId}/deactivation",
+            async (
+                [Required][FromRoute] Guid customerId,
+                [FromBody] DeactivateCustomerRequest request,
+                [FromServices] IDeactivateCustomerUseCase useCase,
+                [FromServices] ICurrentUserService currentUser,
+                CancellationToken cancellationToken
+            ) =>
+            {
+                var result = await useCase.Handle(request.MapToInput(customerId, currentUser.UserId), cancellationToken);
+                if (!result.IsValid)
+                    return Results.BadRequest(result);
+
+                return Results.Ok(result);
+            }
+        )
+        .WithSummary("Deactivates a customer.")
+        .WithDescription("Deactivates a customer, blocking them from signing in with their CPF. The customer's record, vehicles and service orders are kept. Only this route changes the customer's status; the update route never does. Idempotent: deactivating an already inactive customer returns 200 with the message \"Customer already inactive\" and no changes. Fails if the customer does not exist.")
+        .Produces<Output>(StatusCodes.Status200OK)
+        .Produces<Output>(StatusCodes.Status400BadRequest)
+        .RequireAuthorization("AttendantOnly")
+        .WithValidation<DeactivateCustomerRequest>();
 
         group.MapDelete("{customerId}",
             async (
