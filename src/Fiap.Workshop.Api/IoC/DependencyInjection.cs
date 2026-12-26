@@ -1,5 +1,6 @@
 using System.Text;
 using Asp.Versioning;
+using Fiap.Workshop.Api.Authorization;
 using Fiap.Workshop.Api.Filters;
 using Fiap.Workshop.Api.Handlers;
 using Fiap.Workshop.Api.Requests.Auth;
@@ -18,6 +19,7 @@ using Fiap.Workshop.Api.Validators.ServiceOrders;
 using Fiap.Workshop.Api.Validators.Users;
 using Fiap.Workshop.Api.Validators.Vehicles;
 using Fiap.Workshop.Api.Validators.Webhooks;
+using Fiap.Workshop.Application.Commons;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -71,6 +73,8 @@ public static class DependencyInjection
 
     private static void AddRoles(this IServiceCollection services)
     {
+        services.AddScoped<IAuthorizationHandler, ActiveCustomerHandler>();
+
         services.AddAuthorizationBuilder()
             .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"))
             .AddPolicy("AttendantOnly", policy => policy.RequireRole("Attendant", "Admin"))
@@ -78,8 +82,9 @@ public static class DependencyInjection
             .AddPolicy("StaffOnly", StaffOnlyPolicy)
             .AddPolicy("CustomerOnly", policy => policy
                 .RequireAuthenticatedUser()
-                .RequireRole("Customer")
-                .RequireClaim("customer_id"))
+                .RequireRole(CustomerClaims.Role)
+                .RequireClaim(CustomerClaims.CustomerId)
+                .AddRequirements(new ActiveCustomerRequirement()))
             .SetDefaultPolicy(StaffOnlyPolicy)
             .SetFallbackPolicy(StaffOnlyPolicy);
     }

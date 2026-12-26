@@ -421,6 +421,44 @@ public sealed class ServiceOrderRepositoryTests(DatabaseFixture fixture)
         Assert.Equal(serviceOrder.Id, match.Id);
     }
 
+    [Fact(DisplayName = "ServiceOrderRepository >> Should retrieve all by customer id >> When customer has service orders")]
+    public async Task ServiceOrderRepository_ShouldRetrieveAllByCustomerId_WhenCustomerHasServiceOrders()
+    {
+        // Arrange
+        var (customer, vehicle, user) = await SeedServiceOrderDependenciesAsync();
+        var first = CreateServiceOrder(customer, vehicle, user);
+        var second = CreateServiceOrder(customer, vehicle, user, status: ServiceOrderStatus.Delivered);
+        await SeedServiceOrderAsync(first);
+        await SeedServiceOrderAsync(second);
+
+        var (otherCustomer, otherVehicle, otherUser) = await SeedServiceOrderDependenciesAsync();
+        await SeedServiceOrderAsync(CreateServiceOrder(otherCustomer, otherVehicle, otherUser));
+
+        // Act
+        IReadOnlyCollection<ServiceOrder>? found = null;
+        await WithScopeAsync<IServiceOrderRepository>(async repo =>
+            found = await repo.GetAllByCustomerIdAsync(customer.Id, CancellationToken.None));
+
+        // Assert
+        Assert.NotNull(found);
+        Assert.Equal(2, found!.Count);
+        Assert.Contains(found, serviceOrder => serviceOrder.Id == first.Id);
+        Assert.Contains(found, serviceOrder => serviceOrder.Id == second.Id);
+    }
+
+    [Fact(DisplayName = "ServiceOrderRepository >> Should return empty >> When customer has no service orders")]
+    public async Task ServiceOrderRepository_ShouldReturnEmpty_WhenCustomerHasNoServiceOrders()
+    {
+        // Act
+        IReadOnlyCollection<ServiceOrder>? found = null;
+        await WithScopeAsync<IServiceOrderRepository>(async repo =>
+            found = await repo.GetAllByCustomerIdAsync(Guid.NewGuid(), CancellationToken.None));
+
+        // Assert
+        Assert.NotNull(found);
+        Assert.Empty(found!);
+    }
+
     [Fact(DisplayName = "ServiceOrderRepository >> Should return empty >> When vehicle has no service orders")]
     public async Task ServiceOrderRepository_ShouldReturnEmpty_WhenVehicleHasNoServiceOrders()
     {

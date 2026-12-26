@@ -30,6 +30,8 @@ using Fiap.Workshop.Application.UseCases.ServiceOrders.CompleteServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.DeliverServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrder;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.GetCustomerServiceOrder;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.GetCustomerServiceOrders;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrders;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrderStatus;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision;
@@ -92,6 +94,8 @@ public static class DependencyInjection
         services.AddScoped<IDeleteInventoryItemUseCase, DeleteInventoryItemUseCase>();
         services.AddScoped<ICreateServiceOrderUseCase, CreateServiceOrderUseCase>();
         services.AddScoped<IGetServiceOrderUseCase, GetServiceOrderUseCase>();
+        services.AddScoped<IGetCustomerServiceOrdersUseCase, GetCustomerServiceOrdersUseCase>();
+        services.AddScoped<IGetCustomerServiceOrderUseCase, GetCustomerServiceOrderUseCase>();
         services.AddScoped<IGetServiceOrdersUseCase, GetServiceOrdersUseCase>();
         services.AddScoped<IGetServiceOrderStatusUseCase, GetServiceOrderStatusUseCase>();
         services.AddScoped<IStartDiagnosisUseCase, StartDiagnosisUseCase>();

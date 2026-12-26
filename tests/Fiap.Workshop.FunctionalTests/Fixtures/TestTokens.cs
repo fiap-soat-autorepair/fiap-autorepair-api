@@ -16,12 +16,17 @@ public static class TestTokens
         new Claim(ClaimTypes.Role, role)
     ]);
 
-    public static string Customer(ApiFactory factory, Guid? customerId = null) => Create(factory,
-    [
-        new Claim("sub", (customerId ?? Guid.NewGuid()).ToString()),
-        new Claim("role", "Customer"),
-        new Claim("customer_id", (customerId ?? Guid.NewGuid()).ToString())
-    ]);
+    public static string Customer(ApiFactory factory, Guid? customerId = null)
+    {
+        var id = (customerId ?? Guid.NewGuid()).ToString();
+
+        return Create(factory,
+        [
+            new Claim("sub", id),
+            new Claim("role", "Customer"),
+            new Claim("customer_id", id)
+        ]);
+    }
 
     private static string Create(ApiFactory factory, IEnumerable<Claim> claims)
     {
