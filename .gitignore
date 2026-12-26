@@ -432,7 +432,8 @@ FodyWeavers.xsd
 docs/entrega-fase-1/*.mp4
 docs/entrega-fase-1/*.zip
 
-# Terraform (infra/): estado e variáveis locais ficam fora do git; o .terraform.lock.hcl é versionado
+# Terraform: o código foi para os repos de infraestrutura (Fase 3); as regras continuam para que o
+# estado local antigo (infra/terraform.tfstate, com segredos) nunca seja versionado por engano
 .terraform/
 *.tfstate
 *.tfstate.*
