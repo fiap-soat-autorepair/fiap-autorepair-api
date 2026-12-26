@@ -31,13 +31,12 @@ Até 15 minutos, com a aplicação no ar na Azure: arquitetura, infraestrutura c
 - [O desafio](#o-desafio)
 - [Vídeo demonstrativo (Fase 2)](#vídeo-demonstrativo-fase-2)
 - [Arquitetura](#arquitetura)
-- [Arquitetura de implantação (Fase 2)](#arquitetura-de-implantação-fase-2)
 - [Stack técnica](#stack-técnica)
 - [O que já está implementado](#o-que-já-está-implementado)
 - [Qualidade e entrega](#qualidade-e-entrega)
 - [Como rodar localmente](#como-rodar-localmente)
 - [Rodando em Kubernetes (local, k3d)](#rodando-em-kubernetes-local-k3d)
-- [Infraestrutura na Azure (Terraform)](#infraestrutura-na-azure-terraform)
+- [Infraestrutura](#infraestrutura)
 - [CI/CD](#cicd)
 - [Rodando os testes](#rodando-os-testes)
 - [Documentação da API (Swagger)](#documentação-da-api-swagger)
@@ -56,44 +55,6 @@ Api             →  Minimal APIs, composição de DI, validadores, mapeadores H
 ```
 
 Regra de dependência: `Domain` não referencia nada; `Application` referencia `Domain`; `Infrastructure` referencia `Application`; `Api` referencia `Infrastructure` (e, transitivamente, todo o resto).
-
-## Arquitetura de implantação (Fase 2)
-
-```mermaid
-flowchart LR
-  dev["Desenvolvedor"] -->|"PR feature → develop → release"| gh["GitHub"]
-
-  subgraph actions["GitHub Actions: pipeline da release"]
-    build["Build"] --> unit["Testes unitários"] --> integ["Testes de integração"] --> image["Imagem Docker"]
-  end
-
-  gh --> actions
-  image -->|push| ghcr[("GHCR<br/>registry de imagens")]
-
-  subgraph azure["Azure: provisionada com Terraform (infra/)"]
-    subgraph vm["VM Standard_D2s_v4 com k3s"]
-      runner["Runner self-hosted<br/>do GitHub"]
-      subgraph ns["Namespace fiap-workshop"]
-        ingress["Ingress (Traefik) :80"] --> svc["Service api"] --> api["api: 1 a 3 pods<br/>(HPA por CPU/memória)"]
-        api --> mailpit["Mailpit<br/>(SMTP de teste)"]
-      end
-    end
-    sql[("Azure SQL Database<br/>oferta gratuita")]
-  end
-
-  actions -->|"job de deploy"| runner
-  runner -->|"sqlcmd: init.sql + seed"| sql
-  runner -->|"kubectl apply -k"| ns
-  ghcr -->|"pull da imagem"| api
-  api --> sql
-  client["Atendentes, mecânicos,<br/>sistema externo do orçamento"] -->|"HTTP"| ingress
-```
-
-**Componentes da aplicação**: a api (.NET 10, camadas acima) roda em 1 a 3 pods, conforme a carga; o Mailpit captura os e-mails de mudança de status da OS; o banco é o Azure SQL, fora do cluster.
-
-**Infraestrutura provisionada**: uma VM Linux com k3s (Kubernetes leve, que já traz o Ingress Traefik e o metrics-server usado pelo HPA), rede e firewall (HTTP aberto, SSH só para o IP do administrador) e o Azure SQL Database com pausa automática. Ver [Infraestrutura na Azure](#infraestrutura-na-azure-terraform).
-
-**Fluxo de deploy**: um merge na `release` dispara o pipeline. Build e testes rodam em máquinas do GitHub; a imagem vai para o GHCR; o job de deploy roda num runner instalado na própria VM, aplica o schema no banco, aplica os manifestos e confere a aplicação no ar. Ver [CI/CD](#cicd).
 
 ## Stack técnica
 
@@ -205,7 +166,6 @@ Os manifestos ficam em [`k8s/`](k8s/), organizados com Kustomize:
 k8s/
   base/            # comum a qualquer ambiente: namespace, api, Mailpit
   overlays/local/  # cluster local: SQL Server dentro do cluster, Job que prepara o banco, Secrets, deploy.sh
-  overlays/azure/  # VM na Azure: banco no Azure SQL, imagem do GHCR; aplicado pelo pipeline (ver CI/CD)
 ```
 
 | Recurso | Papel |
@@ -327,129 +287,36 @@ k3d cluster stop fiap-workshop     # pausa, mantendo os dados (k3d cluster start
 k3d cluster delete fiap-workshop   # apaga o cluster e os dados
 ```
 
-## Infraestrutura na Azure (Terraform)
+## Infraestrutura
 
-Os scripts ficam em [`infra/`](infra/). O estado do Terraform fica na máquina de quem aplica (fora do git): a infraestrutura é criada para a demonstração e destruída depois.
+A partir da Fase 3, o projeto fica dividido em quatro repositórios na organização [`fiap-soat-autorepair`](https://github.com/fiap-soat-autorepair), e o Terraform saiu deste repositório:
 
-### O que é criado
-
-| Recurso | Detalhe |
+| Repositório | Conteúdo |
 |---|---|
-| Resource group `fiap-workshop-rg` | Agrupa tudo; apagar o grupo apaga todos os recursos |
-| Rede virtual + sub-rede | `10.0.0.0/16` / `10.0.1.0/24` |
-| Network security group (associado à sub-rede) | Porta 80 aberta para a internet; porta 22 (SSH) só para o IP do administrador. A API do Kubernetes (6443) **não** é exposta |
-| IP público estático + interface de rede | Endereço da aplicação: `http://<ip>/` |
-| VM `Standard_D2s_v4` (2 vCPU, 8 GB, Ubuntu 24.04) | k3s instalado pelo cloud-init no primeiro boot, mesma versão do k3d local |
-| Azure SQL Server + database `Fiap_Workshop` | **Oferta gratuita** (serverless, pausa sozinho quando ocioso; se a cota mensal acabar, pausa em vez de cobrar) |
-| Duas regras de firewall do Azure SQL | Liberam só o IP público da VM e o IP do administrador |
-| Senhas (`random_password`) | Senha do banco, chave do JWT e chave do webhook, geradas pelo Terraform e lidas com `terraform output` |
+| [`fiap-autorepair-api`](https://github.com/fiap-soat-autorepair/fiap-autorepair-api) | Este: a aplicação, o schema do banco (`db/`) e os manifestos Kubernetes (`k8s/`) |
+| [`fiap-autorepair-auth-function`](https://github.com/fiap-soat-autorepair/fiap-autorepair-auth-function) | Function serverless de autenticação por CPF |
+| [`fiap-autorepair-infra-k8s`](https://github.com/fiap-soat-autorepair/fiap-autorepair-infra-k8s) | Terraform do cluster Kubernetes e do API Gateway |
+| [`fiap-autorepair-infra-database`](https://github.com/fiap-soat-autorepair/fiap-autorepair-infra-database) | Terraform do banco de dados gerenciado |
 
-Arquivos: [`main.tf`](infra/main.tf) (rede e VM), [`database.tf`](infra/database.tf) (Azure SQL), [`secrets.tf`](infra/secrets.tf) (chaves da aplicação), [`cloud-init.yaml`](infra/cloud-init.yaml) (instalação do k3s), [`variables.tf`](infra/variables.tf), [`outputs.tf`](infra/outputs.tf) e [`versions.tf`](infra/versions.tf) (providers `azurerm`, `azapi` e `random`).
-
-**Variáveis** (em `terraform.tfvars`, fora do git; modelo em [`terraform.tfvars.example`](infra/terraform.tfvars.example)):
-
-| Variável | Obrigatória | Padrão | Uso |
-|---|---|---|---|
-| `subscription_id` | sim | — | Assinatura Azure (`az account show --query id -o tsv`) |
-| `admin_ip` | sim | — | Seu IP público: único liberado para SSH e para o banco |
-| `vm_size` | sim | — | `Standard_D2s_v4`; precisa de ≥ 4 GB e cota na família |
-| `location` | não | `brazilsouth` | Região |
-| `prefix` | não | `fiap-workshop` | Prefixo do nome dos recursos |
-| `admin_username` | não | `azureuser` | Usuário Linux da VM |
-| `ssh_public_key_path` | não | `~/.ssh/fiap-workshop-azure.pub` | Chave pública instalada na VM |
-| `k3s_version` | não | `v1.35.5+k3s1` | Mesma versão do k3d local |
-| `database_name` | não | `Fiap_Workshop` | Nome do banco |
-
-**Saídas** (`terraform output`; as sensíveis só com `-raw <nome>`): `vm_public_ip`, `ssh_command`, `sql_server_fqdn`, `sql_admin_login`, `sql_admin_password` (sensível), `connection_string` (sensível), `jwt_secret_key` (sensível) e `webhook_api_key` (sensível).
-
-**Por que essas escolhas**: a assinatura Azure for Students só permite algumas regiões (`brazilsouth` é uma delas) e não oferece a série B no Brasil, por isso a `D2s_v4`. O banco é criado pelo provider `azapi`, porque o `azurerm` não expõe a oferta gratuita do Azure SQL.
-
-### Como aplicar
-
-Pré-requisitos: [Terraform](https://developer.hashicorp.com/terraform/install) ≥ 1.6, [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), [GitHub CLI](https://cli.github.com/) e uma assinatura Azure.
-
-1. Entre na Azure e, se a assinatura for nova, registre os serviços usados (uma vez só):
-
-   ```bash
-   az login
-   az provider register -n Microsoft.Compute --wait
-   az provider register -n Microsoft.Network --wait
-   az provider register -n Microsoft.Sql --wait
-   ```
-
-2. Crie a chave SSH da VM e o arquivo de variáveis:
-
-   ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/fiap-workshop-azure -N ""
-   cd infra
-   cp terraform.tfvars.example terraform.tfvars   # preencha subscription_id, admin_ip (seu IP público) e vm_size
-   ```
-
-3. Provisione (~5 min):
-
-   ```bash
-   terraform init
-   terraform plan -out=tfplan     # mostra o que será criado, sem criar nada
-   terraform apply tfplan
-   terraform output               # IP da VM, comando SSH, endereço do banco
-   ```
-
-4. Registre a VM como runner do GitHub Actions (instala o runner como serviço e os pré-requisitos do deploy):
-
-   ```bash
-   sh scripts/register-runner.sh
-   ```
-
-5. Grave os segredos do pipeline no repositório e ligue o deploy (PowerShell, na pasta `infra`):
-
-   ```powershell
-   $repo = "HumbertoVitalino/fiap-postgraduated-workshop"
-   $map = @{ SQL_SERVER = "sql_server_fqdn"; SQL_USER = "sql_admin_login"; SQL_PASSWORD = "sql_admin_password"; JWT_SECRET_KEY = "jwt_secret_key"; WEBHOOK_API_KEY = "webhook_api_key" }
-   foreach ($k in $map.Keys) { gh secret set $k --repo $repo --body (terraform output -raw $map[$k]) }
-   gh variable set DEPLOY_ENABLED --repo $repo --body "true"
-   ```
-
-6. Faça o deploy: um merge na `release`, ou *Actions → CI/CD - Release → Run workflow*. Depois:
-   - API: `http://<ip>/swagger`
-   - Chave do webhook (header `X-Api-Key`): `terraform output -raw webhook_api_key`
-   - E-mails (Mailpit, não exposto): `ssh -i ~/.ssh/fiap-workshop-azure -L 8025:localhost:8025 azureuser@<ip> kubectl -n fiap-workshop port-forward svc/mailpit 8025:8025` e abrir `http://localhost:8025`
-
-### Como destruir
-
-```bash
-gh variable set DEPLOY_ENABLED --body "false"   # o pipeline para de tentar o deploy
-terraform destroy
-```
-
-O runner fica *offline* no GitHub depois do `destroy`; remova-o em *Settings → Actions → Runners*.
-
-Custo: só a VM e o IP público cobram (~US$ 3–4 por dia ligados); o banco fica na cota gratuita. Para pausar sem destruir: `az vm deallocate -g fiap-workshop-rg -n fiap-workshop-vm` (e `az vm start` para voltar; o IP não muda).
+A infraestrutura da Fase 2 (VM na Azure com k3s, Azure SQL e deploy por runner self-hosted) foi substituída. O código dela, o README e o pipeline da época continuam na branch [`entrega-fase-2/api`](https://github.com/fiap-soat-autorepair/fiap-autorepair-api/tree/entrega-fase-2/api).
 
 ## CI/CD
+
+Fluxo de branches: `feature/*` → PR para `develop` (homologação) → PR para `main` (produção). As duas são protegidas: nada entra sem PR.
 
 Pipelines em [`.github/workflows/`](.github/workflows/):
 
 | Workflow | Quando roda | O que faz |
 |---|---|---|
-| `ci-feature.yml` | push em `feature/**` | Build, testes unitários, de integração e funcionais |
-| `ci-develop.yml` | push na `develop` | O mesmo + abre o PR `develop → release` |
-| **`ci-release.yml`** | push na `release` (ou manual) | **CI/CD completo**, abaixo |
-| `codeql.yml` | push e PR para a `release`, e semanal | Análise de segurança (SAST) |
+| `ci-tests.yml` | chamado pelos outros três | Build, testes unitários, de integração e funcionais |
+| `ci-pull-request.yml` | PR para `develop` ou `main` | O CI acima |
+| `ci-develop.yml` | push na `develop` | O CI + abre o PR `develop → main` |
+| **`ci-main.yml`** | push na `main` (ou manual) | O CI, análise no **SonarQube Cloud** e a **imagem Docker** no GHCR (`ghcr.io/fiap-soat-autorepair/fiap-autorepair-api`), com a tag do commit e `latest` |
+| `codeql.yml` | push e PR para a `main`, e semanal | Análise de segurança (SAST) |
 
-Jobs do `ci-release.yml`:
+Os checks saem com o mesmo nome em qualquer evento (`CI / Build`, `CI / Unit Tests`, `CI / Integration Tests`), porque todos os pipelines chamam o mesmo `ci-tests.yml`. Isso permite exigi-los na proteção das branches inclusive no PR `develop → main`, que é aberto pelo próprio Actions e por isso não dispara pipeline: os checks já rodaram no push da `develop`, no mesmo commit.
 
-1. **Build** da solução.
-2. **Testes unitários** e **testes de integração** (SQL Server em container, na própria máquina do GitHub). Em paralelo, análise no **SonarQube Cloud**.
-3. **Imagem Docker**: build e push para o GHCR (`ghcr.io/humbertovitalino/fiap-postgraduated-workshop`), com a tag do commit e `latest`.
-4. **Deploy**, no runner self-hosted da VM:
-   - espera o Azure SQL sair da pausa e aplica `db/init.sql` + `db/seed-demo.sql` (idempotentes) com `sqlcmd`: **deploy do banco**;
-   - monta o Secret da api a partir dos GitHub Secrets e troca a tag da imagem pela do commit;
-   - `kubectl apply -k k8s/overlays/azure` e espera o rollout: **aplicação dos manifestos**;
-   - smoke test: `/health/ready` e login.
-
-O job de deploy só roda com a variável de repositório `DEPLOY_ENABLED=true`, porque a VM só existe enquanto a infraestrutura está provisionada. Segredos usados: `SQL_SERVER`, `SQL_USER`, `SQL_PASSWORD`, `JWT_SECRET_KEY`, `WEBHOOK_API_KEY` (ver passo 5 acima).
-
-**Por que um runner na VM**: o deploy roda dentro do cluster, sem expor a API do Kubernetes na internet e sem credenciais da Azure no GitHub. O Terraform não roda no pipeline: provisionar a infraestrutura (uma vez) e fazer deploy da aplicação (a cada merge) são ciclos diferentes.
+O deploy automático nos ambientes de homologação e produção está sendo refeito para a infraestrutura da Fase 3.
 
 ## Rodando os testes
 
@@ -480,7 +347,7 @@ O Swagger é a collection completa das APIs: lista todas as rotas, com os corpos
 
 O documento OpenAPI puro fica em `/openapi/v1.json` e pode ser importado no Postman (*Import → Link*).
 
-**Collection sem precisar da aplicação no ar**: cópia do mesmo documento em [`docs/api/openapi.json`](docs/api/openapi.json). Para importar no Postman: *Import → Link* com o endereço *raw* do arquivo no GitHub (`https://raw.githubusercontent.com/HumbertoVitalino/fiap-postgraduated-workshop/release/docs/api/openapi.json`), ou *Import → File*. O servidor configurado é o do docker-compose (`http://localhost:8080`). Ao mudar uma rota, gere a cópia de novo com a api do docker-compose no ar: `curl -s http://localhost:8080/openapi/v1.json -o docs/api/openapi.json`.
+**Collection sem precisar da aplicação no ar**: cópia do mesmo documento em [`docs/api/openapi.json`](docs/api/openapi.json). Para importar no Postman: *Import → Link* com o endereço *raw* do arquivo no GitHub (`https://raw.githubusercontent.com/fiap-soat-autorepair/fiap-autorepair-api/main/docs/api/openapi.json`), ou *Import → File*. O servidor configurado é o do docker-compose (`http://localhost:8080`). Ao mudar uma rota, gere a cópia de novo com a api do docker-compose no ar: `curl -s http://localhost:8080/openapi/v1.json -o docs/api/openapi.json`.
 
 ## Autenticação
 
@@ -538,8 +405,7 @@ tests/
   Fiap.Workshop.IntegrationTests    # EF Core real contra SQL Server
   Fiap.Workshop.FunctionalTests     # Scaffold, sem testes ainda
   load/                             # Scripts de carga (k6)
-k8s/                                # Manifestos Kubernetes (Kustomize: base + overlays local e azure)
-infra/                              # Terraform da Azure (VM com k3s, Azure SQL) e script do runner
+k8s/                                # Manifestos Kubernetes (Kustomize: base + overlay local)
 db/                                 # Schema (init.sql) e dados de demonstração (seed-demo.sql)
 docs/                               # Material de entrega de cada fase e padrões do time (standards/)
 ```

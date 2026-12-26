@@ -1,9 +1,12 @@
-name: CI - Feature
+name: CI - Tests
 
+# Workflow reutilizável: build e as três camadas de teste, chamado pelos pipelines de PR, develop e main.
+# Os jobs que chamam este workflow se chamam todos "CI", então os checks saem com o mesmo nome
+# ("CI / Build", "CI / Unit Tests"...) em qualquer evento. É isso que deixa o PR automático
+# develop → main passar nos checks obrigatórios: PR aberto pelo GITHUB_TOKEN não dispara pipeline,
+# mas o push na develop já rodou estes mesmos checks no mesmo commit.
 on:
-  push:
-    branches:
-      - 'feature/**'
+  workflow_call:
 
 jobs:
   build:
