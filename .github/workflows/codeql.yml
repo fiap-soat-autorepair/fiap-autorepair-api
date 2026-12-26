@@ -1,14 +1,14 @@
 name: CodeQL Analysis
 
 on:
-  # PRs abertos pelo github-actions[bot] (develop → release) ficam esperando "Approve and run";
-  # o push na release garante a análise do que foi mesclado e publica os alertas na aba Security.
+  # PRs abertos pelo github-actions[bot] (develop → main) não disparam este workflow;
+  # o push na main garante a análise do que foi mesclado e publica os alertas na aba Security.
   push:
     branches:
-      - release
+      - main
   pull_request:
     branches:
-      - release
+      - main
   schedule:
     - cron: '0 8 * * 1'
 
