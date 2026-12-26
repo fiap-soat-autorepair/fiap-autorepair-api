@@ -91,6 +91,13 @@
 
 **Decidido:** instrumentação com **OpenTelemetry**, exportando para o New Relic por OTLP: trocar de ferramenta não exige mexer no código. Descartado: agente .NET do New Relic (menos código, mas preso ao fornecedor).
 
+**Resultado (2026-12-26, sessão autônoma; as decisões abaixo são propostas do assistente, ainda não revisadas pelo usuário):**
+
+- **API**: logs JSON com trace id (`@tr`/`@sp`); traces HTTP de entrada e saída e SQL; métricas `workshop.service_orders.opened`, `workshop.service_orders.status.duration` (por `status`/`next_status`) e `workshop.integrations.failures` (`email`, `budget_webhook`). Export OTLP só com `OTEL_EXPORTER_OTLP_ENDPOINT` definido; coletor local no profile `observability` do compose. Detalhes e alternativas descartadas no CONTEXT, §6 «Observabilidade».
+- **Function**: traces da invocação e do SQL, logs por OTLP, métrica `auth.customer.authentications` por `result`. Só o worker exporta (o host não, para não duplicar logs). Ver o README da function, decisões 8 e 9.
+- **`CorrelationId` no corpo continua.** O trace id W3C foi somado, não trocado: remover o campo quebraria o contrato das rotas de escrita.
+- **"Falhas de integração (function)"**: a falha de autenticação virou a métrica da própria function. A falha de *chamar* a function (5xx, timeout) fica com as métricas do API Gateway (ticket 51).
+
 ## Ticket 47: Modelagem do banco
 
 **Descrição:** o enunciado pede "melhorar e documentar a modelagem do banco de dados, garantindo consistência e performance" e uma justificativa formal da escolha do banco, com diagrama ER.
