@@ -34,7 +34,7 @@ public static class InventoryItemsEndpoints
         .WithSummary("Gets all inventory items.")
         .WithDescription("Returns all inventory items registered in stock. Returns an empty array if none exist.")
         .Produces<Output>(StatusCodes.Status200OK)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapPost("",
             async (
@@ -75,7 +75,7 @@ public static class InventoryItemsEndpoints
         .WithDescription("Returns the inventory item that matches the given identifier.")
         .Produces<Output>(StatusCodes.Status200OK)
         .Produces<Output>(StatusCodes.Status404NotFound)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapPut("{inventoryItemId}",
             async (

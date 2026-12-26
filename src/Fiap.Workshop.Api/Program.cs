@@ -26,7 +26,7 @@ builder.Services
 
 var app = builder.Build();
 
-app.MapOpenApi();
+app.MapOpenApi().AllowAnonymous();
 app.UseSwaggerUI(options =>
 {
     options.SwaggerEndpoint("/openapi/v1.json", "Fiap.Workshop API v1");

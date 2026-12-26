@@ -104,7 +104,7 @@ public static class UsersEndpoints
         .Produces<Output>(StatusCodes.Status200OK)
         .Produces<Output>(StatusCodes.Status400BadRequest)
         .Produces(StatusCodes.Status403Forbidden)
-        .RequireAuthorization()
+        .RequireAuthorization("StaffOnly")
         .WithValidation<ChangePasswordRequest>();
 
         group.MapDelete("{userId}",

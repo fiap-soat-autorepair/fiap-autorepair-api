@@ -20,6 +20,7 @@ using Fiap.Workshop.Api.Validators.Vehicles;
 using Fiap.Workshop.Api.Validators.Webhooks;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
@@ -63,12 +64,24 @@ public static class DependencyInjection
         services.AddScoped<IValidator<BudgetDecisionWebhookRequest>, BudgetDecisionWebhookRequestValidator>();
     }
 
+    private static readonly AuthorizationPolicy StaffOnlyPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .RequireRole("Admin", "Attendant", "Mechanic")
+        .Build();
+
     private static void AddRoles(this IServiceCollection services)
     {
         services.AddAuthorizationBuilder()
             .AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"))
             .AddPolicy("AttendantOnly", policy => policy.RequireRole("Attendant", "Admin"))
-            .AddPolicy("MechanicOnly", policy => policy.RequireRole("Mechanic", "Admin"));
+            .AddPolicy("MechanicOnly", policy => policy.RequireRole("Mechanic", "Admin"))
+            .AddPolicy("StaffOnly", StaffOnlyPolicy)
+            .AddPolicy("CustomerOnly", policy => policy
+                .RequireAuthenticatedUser()
+                .RequireRole("Customer")
+                .RequireClaim("customer_id"))
+            .SetDefaultPolicy(StaffOnlyPolicy)
+            .SetFallbackPolicy(StaffOnlyPolicy);
     }
 
     private static void AddJwtConfig(this IServiceCollection services, IConfiguration configuration)

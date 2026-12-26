@@ -35,7 +35,7 @@ public static class ServiceOrdersEndpoints
         .WithSummary("Gets the open service orders, by status priority.")
         .WithDescription("Returns the service orders still in the workshop flow, including their status, budget items and status history, ordered by status (InProgress > AwaitingApproval > Diagnosing > Received > Cancelled) and then oldest first. Completed and Delivered orders are not listed. Returns an empty array if none exist.")
         .Produces<Output>(StatusCodes.Status200OK)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapGet("lookup",
             async (
@@ -73,7 +73,7 @@ public static class ServiceOrdersEndpoints
         .WithDescription("Returns the service order that matches the given identifier, including its status, budget items and status history.")
         .Produces<Output>(StatusCodes.Status200OK)
         .Produces<Output>(StatusCodes.Status404NotFound)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapGet("{serviceOrderId}/status",
             async (
@@ -93,7 +93,7 @@ public static class ServiceOrdersEndpoints
         .WithDescription("Returns only the current status of the service order that matches the given identifier and when it entered that status.")
         .Produces<Output>(StatusCodes.Status200OK)
         .Produces<Output>(StatusCodes.Status404NotFound)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapPost("",
             async (
