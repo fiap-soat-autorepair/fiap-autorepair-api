@@ -79,6 +79,7 @@ BEGIN
         Document    NVARCHAR(14)     NOT NULL,
         Email       NVARCHAR(256)    NOT NULL,
         Phone       NVARCHAR(20)     NOT NULL,
+        IsActive    BIT              NOT NULL CONSTRAINT DF_Customers_IsActive DEFAULT 1,
         CreatedAt   DATETIME2        NOT NULL,
         UpdatedAt   DATETIME2        NOT NULL,
         CONSTRAINT PK_Customers PRIMARY KEY (Id)
@@ -87,6 +88,12 @@ BEGIN
     CREATE UNIQUE INDEX IX_Customers_Document ON Customers (Document);
     CREATE UNIQUE INDEX IX_Customers_Email ON Customers (Email);
     CREATE UNIQUE INDEX IX_Customers_Phone ON Customers (Phone);
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'Customers') AND name = 'IsActive')
+BEGIN
+    ALTER TABLE Customers ADD IsActive BIT NOT NULL CONSTRAINT DF_Customers_IsActive DEFAULT 1;
 END
 GO
 
@@ -128,10 +135,19 @@ BEGIN
         IsActive         BIT              NOT NULL,
         CreatedAt        DATETIME2        NOT NULL,
         UpdatedAt        DATETIME2        NOT NULL,
+        RowVersion       ROWVERSION       NOT NULL,
         CONSTRAINT PK_InventoryItems PRIMARY KEY (Id)
     );
 
     CREATE UNIQUE INDEX IX_InventoryItems_Code ON InventoryItems (Code);
+END
+GO
+
+-- Concorrência otimista nas reservas de estoque (Fase 3, ticket 47): duas OS reservando a mesma peça ao
+-- mesmo tempo não podem passar do estoque. O EF usa esta coluna no WHERE do UPDATE.
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'InventoryItems') AND name = 'RowVersion')
+BEGIN
+    ALTER TABLE InventoryItems ADD RowVersion ROWVERSION NOT NULL;
 END
 GO
 
@@ -191,6 +207,15 @@ BEGIN
     CREATE INDEX IX_ServiceOrders_CustomerId ON ServiceOrders (CustomerId);
     CREATE INDEX IX_ServiceOrders_VehicleId ON ServiceOrders (VehicleId);
     CREATE INDEX IX_ServiceOrders_CreatedBy ON ServiceOrders (CreatedBy);
+    CREATE INDEX IX_ServiceOrders_Status ON ServiceOrders (Status);
+END
+GO
+
+-- A listagem de funcionários (GetServiceOrders) filtra pelos status em aberto; com o tempo a maior parte das
+-- OS fica Delivered e sai desse filtro, então o índice evita varrer o histórico inteiro (Fase 3, ticket 47).
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID(N'ServiceOrders') AND name = 'IX_ServiceOrders_Status')
+BEGIN
+    CREATE INDEX IX_ServiceOrders_Status ON ServiceOrders (Status);
 END
 GO
 
@@ -289,5 +314,15 @@ BEGIN
 
     CREATE UNIQUE INDEX IX_RefreshTokens_TokenHash ON RefreshTokens (TokenHash);
     CREATE INDEX IX_RefreshTokens_UserId ON RefreshTokens (UserId);
+END
+GO
+
+-- Permissão do usuário da function de autenticação por CPF (repo fiap-autorepair-auth-function):
+-- SELECT só nas três colunas que ela lê. O usuário é criado pelo repo fiap-autorepair-infra-database
+-- e só existe nos bancos da Azure; no docker-compose e nos testes, este bloco não faz nada.
+-- Fica aqui, e não no repo do banco, porque a tabela só existe depois que este script roda.
+IF DATABASE_PRINCIPAL_ID('autorepair_auth') IS NOT NULL
+BEGIN
+    GRANT SELECT ON dbo.Customers (Id, Document, IsActive) TO [autorepair_auth];
 END
 GO

@@ -20,6 +20,7 @@ public class CustomerMapperUnitTests
             _fixture.Create<string>(),
             _fixture.Create<string>(),
             _fixture.Create<string>(),
+            false,
             DateTime.UtcNow,
             DateTime.UtcNow
         );
@@ -33,6 +34,7 @@ public class CustomerMapperUnitTests
         Assert.Equal(customer.Document, model.Document);
         Assert.Equal(customer.Email, model.Email);
         Assert.Equal(customer.Phone, model.Phone);
+        Assert.Equal(customer.IsActive, model.IsActive);
         Assert.Equal(customer.CreatedAt, model.CreatedAt);
         Assert.Equal(customer.UpdatedAt, model.UpdatedAt);
     }
@@ -47,6 +49,7 @@ public class CustomerMapperUnitTests
             _fixture.Create<string>(),
             _fixture.Create<string>(),
             _fixture.Create<string>(),
+            false,
             DateTime.UtcNow,
             DateTime.UtcNow
         );
@@ -60,6 +63,7 @@ public class CustomerMapperUnitTests
         Assert.Equal(model.Document, customer.Document);
         Assert.Equal(model.Email, customer.Email);
         Assert.Equal(model.Phone, customer.Phone);
+        Assert.Equal(model.IsActive, customer.IsActive);
         Assert.Equal(model.CreatedAt, customer.CreatedAt);
         Assert.Equal(model.UpdatedAt, customer.UpdatedAt);
     }

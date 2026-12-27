@@ -1,0 +1,37 @@
+# Ambiente "hom" na Azure: namespace próprio no AKS compartilhado (decisão do refinamento, ticket 50),
+# Azure SQL fora do cluster e entrada pelo API Gateway, que envia o Host api-hom.autorepair.internal
+# ao Traefik. Aplicado pelo pipeline (.github/workflows/deploy.yml), não à mão.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: autorepair-hom
+
+resources:
+  - ../../base
+
+components:
+  - ../../components/azure
+
+configMapGenerator:
+  - name: api-config
+    behavior: merge
+    literals:
+      # Um serviço por ambiente no New Relic (o atributo de ambiente da API vem do ASPNETCORE_ENVIRONMENT,
+      # que é Production nos dois).
+      - OTEL_SERVICE_NAME=fiap-autorepair-api-hom
+
+patches:
+  - target:
+      kind: Ingress
+      name: api
+    patch: |-
+      - op: add
+        path: /spec/rules/0/host
+        value: api-hom.autorepair.internal
+  - target:
+      kind: Job
+      name: db-init
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: "true"

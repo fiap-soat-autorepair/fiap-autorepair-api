@@ -1,0 +1,57 @@
+# Aplica db/init.sql no Azure SQL do ambiente (e db/seed-demo.sql quando SEED_DEMO=true, só em hom).
+# Os dois scripts são idempotentes; o pipeline recria o Job a cada deploy (Job é imutável).
+# O sqlcmd lê servidor, banco, usuário e senha das variáveis SQLCMD* do Secret "db-admin": nada
+# aparece na linha de comando.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: sqlcmd
+          image: mcr.microsoft.com/mssql/server:2022-latest
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              SQLCMD="/opt/mssql-tools18/bin/sqlcmd -b -l 60"
+              # O banco gratuito pausa quando ocioso e leva até ~1 min para voltar.
+              attempt=0
+              until $SQLCMD -Q "SELECT 1" > /dev/null 2>&1; do
+                attempt=$((attempt + 1))
+                if [ "$attempt" -ge 10 ]; then
+                  echo "Banco inalcançável." >&2
+                  exit 1
+                fi
+                echo "Aguardando o banco (tentativa $attempt)..."
+                sleep 15
+              done
+              $SQLCMD -v DatabaseName="$SQLCMDDBNAME" -i /scripts/init.sql
+              if [ "$SEED_DEMO" = "true" ]; then
+                $SQLCMD -v DatabaseName="$SQLCMDDBNAME" -i /scripts/seed-demo.sql
+              fi
+          env:
+            - name: SEED_DEMO
+              value: "false"
+          envFrom:
+            - secretRef:
+                name: db-admin
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: db-scripts

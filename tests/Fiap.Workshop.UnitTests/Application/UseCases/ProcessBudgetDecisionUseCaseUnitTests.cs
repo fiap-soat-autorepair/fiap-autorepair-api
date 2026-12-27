@@ -238,7 +238,7 @@ public class ProcessBudgetDecisionUseCaseUnitTests : LoggerTestBase<ProcessBudge
         var input = CreateInput(_fixture.Create<Guid>(), BudgetDecision.Approved);
 
         _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ServiceOrder?)null);
+            .ReturnsAsync(default(ServiceOrder));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -266,7 +266,7 @@ public class ProcessBudgetDecisionUseCaseUnitTests : LoggerTestBase<ProcessBudge
             .ReturnsAsync(serviceOrder);
 
         _inventoryItemRepositoryMock.Setup(x => x.GetByIdAsync(inventoryItemId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryItem?)null);
+            .ReturnsAsync(default(InventoryItem));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -306,6 +306,97 @@ public class ProcessBudgetDecisionUseCaseUnitTests : LoggerTestBase<ProcessBudge
         VerifyLog(
             LogLevel.Error,
             $"[{input.CorrelationId}] | Error updating service order with id {input.ServiceOrderId}.",
+            Times.Once()
+        );
+    }
+
+    [Fact(DisplayName = "Handle >> Should apply the decision and return the customer view >> When the order belongs to the customer")]
+    public async Task Handle_ShouldApplyDecisionAndReturnCustomerView_WhenOrderBelongsToCustomer()
+    {
+        // Arrange
+        var inventoryItemId = _fixture.Create<Guid>();
+        var serviceOrder = CreateAwaitingApprovalServiceOrder(_fixture.Create<Guid>(), inventoryItemId, 3);
+        var inventoryItem = CreateInventoryItem(inventoryItemId, 20, 8);
+        var input = CreateInput(serviceOrder.Id, BudgetDecision.Approved) with { CustomerId = serviceOrder.CustomerId };
+
+        _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(serviceOrder);
+
+        _inventoryItemRepositoryMock.Setup(x => x.GetByIdAsync(inventoryItemId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(inventoryItem);
+
+        _serviceOrderRepositoryMock.Setup(x => x.UnitOfWork.CommitAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        // Act
+        var result = await _useCase.Handle(input, CancellationToken.None);
+
+        // Assert
+        result.Should().NotBeNull();
+        result.ErrorMessages.Should().BeEmpty();
+        result.Result.Should().BeOfType<ServiceOrderTrackingResponse>()
+            .Which.Status.Should().Be(ServiceOrderStatus.InProgress.ToString());
+        serviceOrder.StatusHistory.Should().ContainSingle(h => h.CurrentStatus == ServiceOrderStatus.InProgress)
+            .Which.ChangedBy.Should().Be(ProcessBudgetDecisionUseCase.SystemUserId);
+        inventoryItem.ReservedQuantity.Should().Be(5);
+        VerifyLog(
+            LogLevel.Information,
+            $"[{input.CorrelationId}] | Budget decision {input.Decision} applied to service order [{input.ServiceOrderId}] by customer [{input.CustomerId}].",
+            Times.Once()
+        );
+    }
+
+    [Fact(DisplayName = "Handle >> Should return the customer view >> When the customer replays the same decision")]
+    public async Task Handle_ShouldReturnCustomerView_WhenCustomerReplaysSameDecision()
+    {
+        // Arrange
+        var serviceOrder = CreateDecidedServiceOrder(_fixture.Create<Guid>(), BudgetDecision.Rejected);
+        var input = CreateInput(serviceOrder.Id, BudgetDecision.Rejected) with { CustomerId = serviceOrder.CustomerId };
+
+        _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(serviceOrder);
+
+        // Act
+        var result = await _useCase.Handle(input, CancellationToken.None);
+
+        // Assert
+        result.IsValid.Should().BeTrue();
+        result.Messages.Should().ContainSingle().Which.Should().Be("Budget decision already applied");
+        result.Result.Should().BeOfType<ServiceOrderTrackingResponse>();
+    }
+
+    [Theory(DisplayName = "Handle >> Should fail without changes >> When the order belongs to another customer")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Handle_ShouldFailWithoutChanges_WhenOrderBelongsToAnotherCustomer(bool alreadyDecided)
+    {
+        // Arrange
+        var inventoryItemId = _fixture.Create<Guid>();
+        var serviceOrder = alreadyDecided
+            ? CreateDecidedServiceOrder(_fixture.Create<Guid>(), BudgetDecision.Approved)
+            : CreateAwaitingApprovalServiceOrder(_fixture.Create<Guid>(), inventoryItemId, 3);
+        var status = serviceOrder.Status;
+        var input = CreateInput(serviceOrder.Id, BudgetDecision.Approved) with { CustomerId = _fixture.Create<Guid>() };
+
+        _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(serviceOrder);
+
+        // Act
+        var result = await _useCase.Handle(input, CancellationToken.None);
+
+        // Assert
+        result.Should().NotBeNull();
+        result.ErrorMessages.Should().ContainSingle().Which.Should().Be("Unable to find service order");
+        result.Messages.Should().BeEmpty();
+        result.Result.Should().BeNull();
+        serviceOrder.Status.Should().Be(status);
+
+        _inventoryItemRepositoryMock.Verify(x => x.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never());
+        _serviceOrderRepositoryMock.Verify(x => x.UpdateAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()), Times.Never());
+        _serviceOrderRepositoryMock.Verify(x => x.UnitOfWork.CommitAsync(It.IsAny<CancellationToken>()), Times.Never());
+        VerifyLog(
+            LogLevel.Warning,
+            $"[{input.CorrelationId}] | Service order [{input.ServiceOrderId}] does not belong to customer [{input.CustomerId}].",
             Times.Once()
         );
     }

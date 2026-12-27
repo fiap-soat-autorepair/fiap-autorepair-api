@@ -1,7 +1,7 @@
 name: CI/CD - Main
 
-# A main é a branch de produção. O deploy no cluster volta no ticket 52 (AKS, ambiente "producao");
-# até lá este pipeline termina na imagem publicada no GHCR.
+# A main é a branch de produção: CI, imagem no GHCR e deploy no namespace de produção do AKS
+# (ticket 52; o deploy só roda depois do bootstrap da Azure).
 on:
   push:
     branches:
@@ -104,3 +104,15 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
+
+  deploy-prod:
+    name: Deploy Produção
+    if: vars.AZURE_CLIENT_ID != ''
+    needs: docker-image
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
+      image-tag: ${{ github.sha }}

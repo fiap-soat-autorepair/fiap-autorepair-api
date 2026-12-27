@@ -95,6 +95,7 @@ public sealed class InventoryItemRepositoryTests(DatabaseFixture fixture)
         // Act
         await WithScopeAsync(async repo =>
         {
+            await repo.GetByIdAsync(item.Id, CancellationToken.None);
             repo.Update(updated);
             await repo.UnitOfWork.CommitAsync(CancellationToken.None);
         });
@@ -118,6 +119,7 @@ public sealed class InventoryItemRepositoryTests(DatabaseFixture fixture)
         // Act
         await WithScopeAsync(async repo =>
         {
+            await repo.GetByIdAsync(item.Id, CancellationToken.None);
             repo.Remove(item);
             await repo.UnitOfWork.CommitAsync(CancellationToken.None);
         });
@@ -127,5 +129,107 @@ public sealed class InventoryItemRepositoryTests(DatabaseFixture fixture)
         await WithScopeAsync(async repo => found = await repo.GetByIdAsync(item.Id, CancellationToken.None));
 
         Assert.Null(found);
+    }
+
+    [Fact(DisplayName = "InventoryItemRepository >> Should reject the second reservation >> When two requests reserve the same item concurrently")]
+    public async Task InventoryItemRepository_ShouldRejectTheSecondReservation_WhenTwoRequestsReserveTheSameItemConcurrently()
+    {
+        // Arrange
+        var item = CreateInventoryItem();
+        await SeedAsync(item);
+
+        using var firstScope = fixture.Services.CreateScope();
+        using var secondScope = fixture.Services.CreateScope();
+        var firstRepository = firstScope.ServiceProvider.GetRequiredService<IInventoryItemRepository>();
+        var secondRepository = secondScope.ServiceProvider.GetRequiredService<IInventoryItemRepository>();
+
+        var firstRead = await firstRepository.GetByIdAsync(item.Id, CancellationToken.None);
+        var secondRead = await secondRepository.GetByIdAsync(item.Id, CancellationToken.None);
+
+        firstRead!.Reserve(60);
+        secondRead!.Reserve(60);
+
+        // Act
+        firstRepository.Update(firstRead);
+        var firstCommitted = await firstRepository.UnitOfWork.CommitAsync(CancellationToken.None);
+
+        secondRepository.Update(secondRead);
+        var secondCommitted = await secondRepository.UnitOfWork.CommitAsync(CancellationToken.None);
+
+        // Assert
+        Assert.True(firstCommitted);
+        Assert.False(secondCommitted);
+
+        InventoryItem? found = null;
+        await WithScopeAsync(async repo => found = await repo.GetByIdAsync(item.Id, CancellationToken.None));
+
+        Assert.Equal(item.ReservedQuantity + 60, found!.ReservedQuantity);
+        Assert.True(found.ReservedQuantity <= found.QuantityOnHand);
+    }
+
+    [Fact(DisplayName = "InventoryItemRepository >> Should accept the next change >> When it reads the item after the previous commit")]
+    public async Task InventoryItemRepository_ShouldAcceptTheNextChange_WhenItReadsTheItemAfterThePreviousCommit()
+    {
+        // Arrange
+        var item = CreateInventoryItem();
+        await SeedAsync(item);
+
+        await WithScopeAsync(async repo =>
+        {
+            var read = await repo.GetByIdAsync(item.Id, CancellationToken.None);
+            read!.Reserve(10);
+            repo.Update(read);
+            await repo.UnitOfWork.CommitAsync(CancellationToken.None);
+        });
+
+        // Act
+        var committed = false;
+        await WithScopeAsync(async repo =>
+        {
+            var read = await repo.GetByIdAsync(item.Id, CancellationToken.None);
+            read!.ReleaseReservation(5);
+            repo.Update(read);
+            committed = await repo.UnitOfWork.CommitAsync(CancellationToken.None);
+        });
+
+        // Assert
+        Assert.True(committed);
+
+        InventoryItem? found = null;
+        await WithScopeAsync(async repo => found = await repo.GetByIdAsync(item.Id, CancellationToken.None));
+
+        Assert.Equal(item.ReservedQuantity + 5, found!.ReservedQuantity);
+    }
+
+    [Fact(DisplayName = "InventoryItemRepository >> Should not remove >> When the item changed after it was read")]
+    public async Task InventoryItemRepository_ShouldNotRemove_WhenTheItemChangedAfterItWasRead()
+    {
+        // Arrange
+        var item = CreateInventoryItem();
+        await SeedAsync(item);
+
+        using var removeScope = fixture.Services.CreateScope();
+        var removeRepository = removeScope.ServiceProvider.GetRequiredService<IInventoryItemRepository>();
+        var staleRead = await removeRepository.GetByIdAsync(item.Id, CancellationToken.None);
+
+        await WithScopeAsync(async repo =>
+        {
+            var read = await repo.GetByIdAsync(item.Id, CancellationToken.None);
+            read!.Reserve(1);
+            repo.Update(read);
+            await repo.UnitOfWork.CommitAsync(CancellationToken.None);
+        });
+
+        // Act
+        removeRepository.Remove(staleRead!);
+        var removed = await removeRepository.UnitOfWork.CommitAsync(CancellationToken.None);
+
+        // Assert
+        Assert.False(removed);
+
+        InventoryItem? found = null;
+        await WithScopeAsync(async repo => found = await repo.GetByIdAsync(item.Id, CancellationToken.None));
+
+        Assert.NotNull(found);
     }
 }

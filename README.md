@@ -41,6 +41,8 @@ Até 15 minutos, com a aplicação no ar na Azure: arquitetura, infraestrutura c
 - [Rodando os testes](#rodando-os-testes)
 - [Documentação da API (Swagger)](#documentação-da-api-swagger)
 - [Autenticação](#autenticação)
+- [Webhook de decisão do orçamento](#webhook-de-decisão-do-orçamento)
+- [Observabilidade](#observabilidade)
 - [Estrutura do repositório](#estrutura-do-repositório)
 
 ## Arquitetura
@@ -79,7 +81,7 @@ Regra de dependência: `Domain` não referencia nada; `Application` referencia `
 - **Veículos**: CRUD completo — criação com validação de placa (Mercosul e padrão antigo) vinculada a um cliente existente, consulta por id, listagem, atualização (placa imutável) e remoção (bloqueada com `400` se houver OS vinculada).
 - **Serviços** (catálogo): CRUD completo — criação, consulta por id, listagem, atualização (código imutável; desativar um serviço o impede de entrar em orçamentos novos) e remoção (bloqueada com `400` se o serviço já tiver sido usado em alguma OS). O tempo estimado de execução (`EstimatedDuration`) é uma média incremental que se autoatualiza a cada OS concluída, com `ExecutionCount` exposto para indicar quantas amostras embasam o número — é como o desafio pede o "monitoramento do tempo médio de execução dos serviços".
 - **Peças/Insumos** (catálogo + estoque): CRUD completo — criação, consulta por id, listagem, atualização (código e quantidades de estoque ficam de fora: estoque só muda pelo fluxo de reserva/orçamento) e remoção (bloqueada com `400` se a peça já tiver sido usada em alguma OS). Desativar uma peça a impede de entrar em orçamentos novos.
-- **Ordem de Serviço**: máquina de estados completa — `Recebida` → `Em diagnóstico` → `Aguardando aprovação` → (`Em execução` → `Finalizada` | `Cancelada`) → `Entregue`, com orçamento calculado automaticamente a partir dos serviços/peças informados, reserva e baixa real de estoque, e histórico de status registrado a cada transição. A aprovação ou recusa do orçamento é decisão do cliente e chega por um webhook chamado por um sistema externo (`POST /api/v1/webhooks/budget-decisions`, ver "Webhook de decisão do orçamento"). Listagem (`GET /api/v1/service-orders`) e detalhamento por id (`GET /api/v1/service-orders/{id}`) para gestão administrativa. Consulta pública e anônima da OS pelo cliente via CPF/CNPJ + placa (`GET /api/v1/service-orders/lookup`), sem vazar existência de cadastro.
+- **Ordem de Serviço**: máquina de estados completa — `Recebida` → `Em diagnóstico` → `Aguardando aprovação` → (`Em execução` → `Finalizada` | `Cancelada`) → `Entregue`, com orçamento calculado automaticamente a partir dos serviços/peças informados, reserva e baixa real de estoque, e histórico de status registrado a cada transição. A aprovação ou recusa do orçamento é decisão do cliente e chega por um webhook chamado por um sistema externo (`POST /api/v1/webhooks/budget-decisions`, ver "Webhook de decisão do orçamento") ou, desde a Fase 3, pela área do cliente. Listagem (`GET /api/v1/service-orders`) e detalhamento por id (`GET /api/v1/service-orders/{id}`) para gestão administrativa. Consulta pública e anônima da OS pelo cliente via CPF/CNPJ + placa (`GET /api/v1/service-orders/lookup`), sem vazar existência de cadastro.
 - **Fase 2**:
   - Consulta de status da OS: `GET /api/v1/service-orders/{id}/status`.
   - Listagem de OS (`GET /api/v1/service-orders`) ordenada por prioridade (`Em execução` > `Aguardando aprovação` > `Em diagnóstico` > `Recebida`, mais antigas primeiro), sem as OS `Finalizada` e `Entregue`. A `Cancelada` aparece por último até o carro ser retirado.
@@ -87,8 +89,12 @@ Regra de dependência: `Domain` não referencia nada; `Application` referencia `
   - E-mail ao cliente a cada mudança de status da OS (evento de domínio + MailKit; em dev e no cluster, capturado pelo Mailpit).
   - Health checks `GET /health/live` e `GET /health/ready` (este consulta o banco), usados pelas probes do Kubernetes.
   - **Abertura de OS mantida com `CustomerId` + `VehicleId`**: serviços e peças entram no orçamento, durante o diagnóstico, e não na abertura. Decisão de negócio: o orçamento reserva estoque, e só depois do diagnóstico do mecânico se sabe o que será usado; cliente e veículo já têm cadastro próprio.
+- **Fase 3**:
+  - Status do cliente (`IsActive`): muda **só** por `POST /api/v1/customers/{id}/deactivation` e `POST /api/v1/customers/{id}/activation` (Attendant/Admin). O `PUT /api/v1/customers/{id}` não altera o status. Cliente desativado não acessa as rotas do cliente, mesmo com um token ainda válido.
+  - Área do cliente, com o token emitido pela function de login por CPF (ver "Autenticação"): `GET /api/v1/me/service-orders`, `GET /api/v1/me/service-orders/{id}` e `POST /api/v1/me/service-orders/{id}/budget-decision` (aprovar ou recusar o orçamento). A consulta anônima por CPF/CNPJ + placa continua disponível.
+  - Toda rota autenticada exige papel de funcionário por padrão (política `StaffOnly`); um token de cliente só abre as rotas `/me`.
 - Schema de banco (`db/init.sql`) aplicado por um serviço de init do `docker-compose` antes da API subir — sem migration em runtime. Inclui seed idempotente do primeiro usuário Admin (bootstrap).
-- Testes unitários (Domain + Application) e projeto de testes de integração com SQL Server real via `docker-compose.tests.yml`, cobrindo os fluxos acima.
+- Testes unitários (Domain + Application), de integração com SQL Server real via `docker-compose.tests.yml` e funcionais (a API inteira em memória com `WebApplicationFactory`, cobrindo autorização, validação e a área do cliente).
 
 Ver [`CONTEXT.md`](CONTEXT.md) para o desenho técnico completo (camada por camada) e o histórico de decisões de cada ticket fechado.
 
@@ -308,15 +314,30 @@ Pipelines em [`.github/workflows/`](.github/workflows/):
 
 | Workflow | Quando roda | O que faz |
 |---|---|---|
-| `ci-tests.yml` | chamado pelos outros três | Build, testes unitários, de integração e funcionais |
+| `ci-tests.yml` | chamado pelos três abaixo | Build, testes unitários, de integração e funcionais |
 | `ci-pull-request.yml` | PR para `develop` ou `main` | O CI acima |
-| `ci-develop.yml` | push na `develop` | O CI + abre o PR `develop → main` |
-| **`ci-main.yml`** | push na `main` (ou manual) | O CI, análise no **SonarQube Cloud** e a **imagem Docker** no GHCR (`ghcr.io/fiap-soat-autorepair/fiap-autorepair-api`), com a tag do commit e `latest` |
+| `ci-develop.yml` | push na `develop` | O CI, a imagem com a tag do commit, o **deploy em homologação** e o PR `develop → main` |
+| **`ci-main.yml`** | push na `main` (ou manual) | O CI, análise no **SonarQube Cloud** e a **imagem Docker** no GHCR (`ghcr.io/fiap-soat-autorepair/fiap-autorepair-api`), com a tag do commit e `latest`, e o **deploy em produção** |
+| `deploy.yml` | chamado pelo `ci-develop.yml` e pelo `ci-main.yml` | Deploy no AKS e smoke test pelo API Gateway (ver abaixo) |
 | `codeql.yml` | push e PR para a `main`, e semanal | Análise de segurança (SAST) |
 
 Os checks saem com o mesmo nome em qualquer evento (`CI / Build`, `CI / Unit Tests`, `CI / Integration Tests`), porque todos os pipelines chamam o mesmo `ci-tests.yml`. Isso permite exigi-los na proteção das branches inclusive no PR `develop → main`, que é aberto pelo próprio Actions e por isso não dispara pipeline: os checks já rodaram no push da `develop`, no mesmo commit.
 
-O deploy automático nos ambientes de homologação e produção está sendo refeito para a infraestrutura da Fase 3.
+### Deploy (Fase 3)
+
+`develop` vai para homologação e `main` para produção. Os dois ambientes ficam no mesmo AKS, em namespaces separados (`autorepair-hom` e `autorepair-prod`), cada um com o seu banco Azure SQL. A infraestrutura é dos repos `fiap-autorepair-infra-k8s` (cluster, gateway, Key Vault) e `fiap-autorepair-infra-database` (banco). Os jobs de deploy só rodam depois que o bootstrap da Azure cria as variáveis da organização.
+
+O `deploy.yml`:
+
+1. Entra na Azure por OIDC, sem senha guardada no GitHub, e pega as credenciais do AKS.
+2. Roda `k8s/scripts/prepare-namespace.sh`, que monta tudo a partir do Key Vault:
+   - o Secret `api-secrets`: connection string do usuário da API, chaves do JWT e do webhook e export OTLP;
+   - o Secret `db-admin`: login de administrador, só para o schema;
+   - o ConfigMap `db-scripts`, com `db/init.sql` e `db/seed-demo.sql`.
+3. Aplica o overlay do ambiente (`k8s/overlays/hom` ou `k8s/overlays/prod`) com a imagem do commit. O Job `db-init` aplica o schema; em homologação, também os dados de demonstração.
+4. Espera o Job e o rollout e faz um smoke test **pelo API Gateway** (`GET /<env>/api/v1/service-orders/lookup`), o mesmo caminho do cliente.
+
+**Atenção, produção:** o `db/init.sql` cria o usuário `admin@admin.com` com uma senha que está neste repositório. Troque a senha (`PATCH /api/v1/users/{id}/password`) logo depois do primeiro deploy de produção.
 
 ## Rodando os testes
 
@@ -333,7 +354,11 @@ docker compose -f docker-compose.tests.yml up -d
 dotnet test tests/Fiap.Workshop.IntegrationTests
 ```
 
-**Testes funcionais**: projeto `tests/Fiap.Workshop.FunctionalTests` existe no scaffold, mas ainda não tem testes escritos.
+**Testes funcionais** (sobem a API inteira em memória, sem banco: os repositórios usados são trocados por mocks):
+
+```bash
+dotnet test tests/Fiap.Workshop.FunctionalTests
+```
 
 ## Documentação da API (Swagger)
 
@@ -370,9 +395,22 @@ Trocar a senha (`PATCH /api/v1/users/{id}/password`) e remover o usuário encerr
 
 O `CorrelationId` esperado pela API vai no corpo da requisição (campo `correlationId`), não em um header — é um padrão presente em praticamente todos os Requests (criação e atualização de Clientes, Veículos, Serviços, Peças, Ordens de Serviço etc.), não só no cadastro de usuário.
 
+### Token do cliente (login por CPF)
+
+O cliente não tem usuário na API: ele se autentica pelo CPF numa function serverless (repositório `fiap-autorepair-auth-function`), que emite um JWT com a mesma chave, issuer e audience da API e com as claims `sub` e `customer_id` (o id do cliente) e `role: "Customer"`.
+
+| Quem | Rotas que o token abre |
+|---|---|
+| Funcionário (`Admin`, `Attendant`, `Mechanic`) | Todas as rotas autenticadas, conforme o papel. As rotas `/me` respondem `403`. |
+| Cliente (`Customer`) | Só `/api/v1/me/*`. Qualquer outra rota autenticada responde `403`. |
+
+A cada requisição numa rota `/me`, a API confere no banco se o cliente do token existe e está ativo; se não estiver, responde `403`. Assim, desativar um cliente corta o acesso na hora, sem esperar o token expirar. Uma OS de outro cliente responde como se não existisse (`404` na consulta, `400` "Unable to find service order" na decisão de orçamento).
+
+Rotas sem nenhuma regra de acesso declarada também exigem funcionário (política de fallback); as rotas públicas (login, refresh, logout, webhook, consulta anônima da OS, health checks e documentação) são liberadas explicitamente. Efeito colateral: uma rota inexistente chamada sem token responde `401`, e não `404`.
+
 ## Webhook de decisão do orçamento
 
-Quando a OS está em `Aguardando aprovação`, o sistema externo que fala com o cliente informa a decisão dele por este endpoint. Não há rota para o atendente aprovar ou recusar.
+Quando a OS está em `Aguardando aprovação`, o sistema externo que fala com o cliente informa a decisão dele por este endpoint. Desde a Fase 3, o próprio cliente também pode decidir, com o token dele, em `POST /api/v1/me/service-orders/{id}/budget-decision` (mesmas regras e mesmo autor no histórico; ver "Autenticação"). Não há rota para o atendente aprovar ou recusar.
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/webhooks/budget-decisions \
@@ -392,6 +430,40 @@ curl -X POST http://localhost:8080/api/v1/webhooks/budget-decisions \
 | `400` | Corpo inválido, OS inexistente, ou OS fora de `Aguardando aprovação` (fora o caso da repetição) |
 | `401` | `X-Api-Key` ausente ou errada |
 
+## Observabilidade
+
+A API usa OpenTelemetry para traces, métricas e logs, exportados por OTLP. O backend previsto é o New Relic, mas qualquer destino OTLP serve: a API não conhece o fornecedor.
+
+- **Logs**: Serilog em JSON (uma linha por evento, `RenderedCompactJsonFormatter`). Cada linha leva `@tr` (trace id) e `@sp` (span id), então dá para ir de um log ao trace da requisição. Com o export ligado, os mesmos logs também vão por OTLP.
+- **Traces**: requisições HTTP de entrada (exceto `/health*`), chamadas HTTP de saída e comandos SQL. O header W3C `traceparent` é respeitado: quem chama a API com ele continua o mesmo trace.
+- **Métricas**: as padrão do ASP.NET Core e do HttpClient, mais as de negócio do meter `Fiap.Workshop`:
+
+| Métrica | Tipo | Atributos | O que mede |
+|---|---|---|---|
+| `workshop.service_orders.opened` | contador | — | OS abertas (por dia, agregando no backend) |
+| `workshop.service_orders.status.duration` | histograma, em segundos | `status`, `next_status` | Tempo que a OS ficou em `status` antes de ir para `next_status` (tempo de diagnóstico, de execução, etc.) |
+| `workshop.integrations.failures` | contador | `integration` (`email`, `budget_webhook`) | Falhas de envio de e-mail e chamadas ao webhook que terminaram em erro (4xx/5xx, chave errada incluída) |
+
+O export só liga quando `OTEL_EXPORTER_OTLP_ENDPOINT` tem valor. Sem ele, a API roda igual e os logs continuam no console. As variáveis são as padrão do OpenTelemetry:
+
+| Variável | Exemplo |
+|---|---|
+| `OTEL_SERVICE_NAME` | `fiap-autorepair-api` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `https://otlp.nr-data.net:4318` (New Relic, conta US) |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | `api-key=<license key do New Relic>` |
+
+No Kubernetes, `OTEL_SERVICE_NAME` e o protocolo ficam no ConfigMap; endpoint e headers (que carregam a chave) ficam no Secret.
+
+Para ver a telemetria localmente sem conta em lugar nenhum, há um OpenTelemetry Collector no compose que só imprime o que recebe:
+
+```bash
+# no .env: OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+docker compose --profile observability up -d otel-collector
+docker compose up -d api
+docker compose logs -f otel-collector
+```
+
 ## Estrutura do repositório
 
 ```
@@ -403,11 +475,11 @@ src/
 tests/
   Fiap.Workshop.UnitTests           # Domain e Application isolados
   Fiap.Workshop.IntegrationTests    # EF Core real contra SQL Server
-  Fiap.Workshop.FunctionalTests     # Scaffold, sem testes ainda
+  Fiap.Workshop.FunctionalTests     # API inteira em memória (WebApplicationFactory): autorização, área do cliente, validação
   load/                             # Scripts de carga (k6)
 k8s/                                # Manifestos Kubernetes (Kustomize: base + overlay local)
 db/                                 # Schema (init.sql) e dados de demonstração (seed-demo.sql)
-docs/                               # Material de entrega de cada fase e padrões do time (standards/)
+docs/                               # Entregas de cada fase, arquitetura (arquitetura/: banco de dados, ADRs) e padrões do time (standards/)
 ```
 
 Documentação técnica viva (arquitetura, decisões de design, pendências): [`CONTEXT.md`](CONTEXT.md).

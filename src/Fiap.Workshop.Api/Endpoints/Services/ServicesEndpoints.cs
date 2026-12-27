@@ -34,7 +34,7 @@ public static class ServicesEndpoints
         .WithSummary("Gets all services.")
         .WithDescription("Returns all services registered in the catalog. Returns an empty array if none exist.")
         .Produces<Output>(StatusCodes.Status200OK)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapPost("",
             async (
@@ -75,7 +75,7 @@ public static class ServicesEndpoints
         .WithDescription("Returns the service that matches the given identifier.")
         .Produces<Output>(StatusCodes.Status200OK)
         .Produces<Output>(StatusCodes.Status404NotFound)
-        .RequireAuthorization();
+        .RequireAuthorization("StaffOnly");
 
         group.MapPut("{serviceId}",
             async (

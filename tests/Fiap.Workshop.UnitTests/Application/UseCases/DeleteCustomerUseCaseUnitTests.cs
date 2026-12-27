@@ -38,6 +38,7 @@ public class DeleteCustomerUseCaseUnitTests : LoggerTestBase<DeleteCustomerUseCa
         "11144477735",
         "jane@example.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );
@@ -77,7 +78,7 @@ public class DeleteCustomerUseCaseUnitTests : LoggerTestBase<DeleteCustomerUseCa
         var input = CreateInput(_fixture.Create<Guid>());
 
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(input.CustomerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
+            .ReturnsAsync(default(Customer));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

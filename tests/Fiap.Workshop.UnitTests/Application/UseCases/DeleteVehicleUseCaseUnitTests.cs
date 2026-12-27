@@ -80,7 +80,7 @@ public class DeleteVehicleUseCaseUnitTests : LoggerTestBase<DeleteVehicleUseCase
         var input = CreateInput(_fixture.Create<Guid>());
 
         _vehicleRepositoryMock.Setup(x => x.GetByIdAsync(input.VehicleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Vehicle?)null);
+            .ReturnsAsync(default(Vehicle));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

@@ -41,6 +41,7 @@ public class UpdateCustomerUseCaseUnitTests : LoggerTestBase<UpdateCustomerUseCa
         "11144477735",
         email,
         phone,
+        true,
         DateTime.Now,
         DateTime.Now
     );
@@ -109,7 +110,7 @@ public class UpdateCustomerUseCaseUnitTests : LoggerTestBase<UpdateCustomerUseCa
         var input = CreateInput(_fixture.Create<Guid>(), "test@example.com", "11999999999");
 
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(input.CustomerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
+            .ReturnsAsync(default(Customer));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

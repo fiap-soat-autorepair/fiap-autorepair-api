@@ -1,5 +1,6 @@
 using Fiap.Workshop.Application.Commons;
 using Fiap.Workshop.Application.Interfaces.Repositories;
+using Fiap.Workshop.Application.Interfaces.Services;
 using Fiap.Workshop.Application.Interfaces.UseCases;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder.Boundaries;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder.Mapper;
@@ -11,12 +12,14 @@ public sealed class CreateServiceOrderUseCase(
     ICustomerRepository customerRepository,
     IVehicleRepository vehicleRepository,
     IServiceOrderRepository serviceOrderRepository,
+    IWorkshopMetrics metrics,
     ILogger<CreateServiceOrderUseCase> logger
 ) : ICreateServiceOrderUseCase
 {
     private readonly ICustomerRepository _customerRepository = customerRepository;
     private readonly IVehicleRepository _vehicleRepository = vehicleRepository;
     private readonly IServiceOrderRepository _serviceOrderRepository = serviceOrderRepository;
+    private readonly IWorkshopMetrics _metrics = metrics;
     private readonly ILogger<CreateServiceOrderUseCase> _logger = logger;
 
     public async Task<Output> Handle(CreateServiceOrderInput input, CancellationToken cancellationToken)
@@ -78,6 +81,8 @@ public sealed class CreateServiceOrderUseCase(
             output.AddErrorMessage("Error saving service order");
             return output;
         }
+
+        _metrics.ServiceOrderOpened();
 
         output.AddResult(serviceOrder.MapToDto());
         return output;

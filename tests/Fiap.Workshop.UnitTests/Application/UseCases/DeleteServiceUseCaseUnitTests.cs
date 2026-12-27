@@ -79,7 +79,7 @@ public class DeleteServiceUseCaseUnitTests : LoggerTestBase<DeleteServiceUseCase
         var input = CreateInput(_fixture.Create<Guid>());
 
         _serviceRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Service?)null);
+            .ReturnsAsync(default(Service));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

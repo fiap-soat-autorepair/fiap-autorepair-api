@@ -1,5 +1,6 @@
 using AutoFixture;
 using Fiap.Workshop.Application.Interfaces.Repositories;
+using Fiap.Workshop.Application.Interfaces.Services;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder.Boundaries;
 using Fiap.Workshop.Domain.Entities;
@@ -16,6 +17,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
     private readonly Mock<ICustomerRepository> _customerRepositoryMock = new();
     private readonly Mock<IVehicleRepository> _vehicleRepositoryMock = new();
     private readonly Mock<IServiceOrderRepository> _serviceOrderRepositoryMock = new();
+    private readonly Mock<IWorkshopMetrics> _metricsMock = new();
     private readonly Fixture _fixture = new();
     private readonly CreateServiceOrderUseCase _useCase;
 
@@ -25,6 +27,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
             _customerRepositoryMock.Object,
             _vehicleRepositoryMock.Object,
             _serviceOrderRepositoryMock.Object,
+            _metricsMock.Object,
             LoggerMock.Object
         );
     }
@@ -44,6 +47,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
         "11144477735",
         "jane@example.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );
@@ -87,6 +91,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
         result.Result.Should().NotBeNull();
 
         _serviceOrderRepositoryMock.Verify(x => x.AddAsync(It.IsAny<ServiceOrder>(), It.IsAny<CancellationToken>()), Times.Once());
+        _metricsMock.Verify(x => x.ServiceOrderOpened(), Times.Once);
     }
 
     [Fact(DisplayName = "Handle >> Should Fail >> When customer does not exist")]
@@ -96,7 +101,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
         var input = CreateInput(_fixture.Create<Guid>(), _fixture.Create<Guid>());
 
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(input.CustomerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
+            .ReturnsAsync(default(Customer));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -124,7 +129,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
             .ReturnsAsync(customer);
 
         _vehicleRepositoryMock.Setup(x => x.GetByIdAsync(input.VehicleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Vehicle?)null);
+            .ReturnsAsync(default(Vehicle));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -200,5 +205,6 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
             $"[{input.CorrelationId}] | Error saving service order for vehicle [{input.VehicleId}].",
             Times.Once()
         );
+        _metricsMock.Verify(x => x.ServiceOrderOpened(), Times.Never);
     }
 }

@@ -128,6 +128,9 @@ public class ServiceOrder(
     {
         var previousStatus = Status;
         var changedAt = DateTime.Now;
+        var previousStatusSince = _statusHistory.Count > 0
+            ? _statusHistory.Max(history => history.ChangedAt)
+            : OpenedAt;
 
         Status = newStatus;
 
@@ -148,7 +151,8 @@ public class ServiceOrder(
                 CustomerId,
                 previousStatus,
                 newStatus,
-                changedAt
+                changedAt,
+                previousStatusSince
             )
         );
 

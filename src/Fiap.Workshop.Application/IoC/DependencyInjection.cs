@@ -30,12 +30,16 @@ using Fiap.Workshop.Application.UseCases.ServiceOrders.CompleteServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.DeliverServiceOrder;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrder;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.GetCustomerServiceOrder;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.GetCustomerServiceOrders;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrders;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.GetServiceOrderStatus;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.StartDiagnosis;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.TrackServiceOrders;
 using Fiap.Workshop.Application.UseCases.Customers.UpdateCustomer;
+using Fiap.Workshop.Application.UseCases.Customers.ActivateCustomer;
+using Fiap.Workshop.Application.UseCases.Customers.DeactivateCustomer;
 using Fiap.Workshop.Application.UseCases.Users.UpdateUser;
 using Fiap.Workshop.Application.UseCases.Users.RefreshAccessToken;
 using Fiap.Workshop.Application.UseCases.Users.LogoutUser;
@@ -71,6 +75,8 @@ public static class DependencyInjection
         services.AddScoped<IChangePasswordUseCase, ChangePasswordUseCase>();
         services.AddScoped<IDeleteUserUseCase, DeleteUserUseCase>();
         services.AddScoped<IUpdateCustomerUseCase, UpdateCustomerUseCase>();
+        services.AddScoped<IActivateCustomerUseCase, ActivateCustomerUseCase>();
+        services.AddScoped<IDeactivateCustomerUseCase, DeactivateCustomerUseCase>();
         services.AddScoped<ICreateVehicleUseCase, CreateVehicleUseCase>();
         services.AddScoped<IGetVehicleUseCase, GetVehicleUseCase>();
         services.AddScoped<IGetVehiclesUseCase, GetVehiclesUseCase>();
@@ -88,6 +94,8 @@ public static class DependencyInjection
         services.AddScoped<IDeleteInventoryItemUseCase, DeleteInventoryItemUseCase>();
         services.AddScoped<ICreateServiceOrderUseCase, CreateServiceOrderUseCase>();
         services.AddScoped<IGetServiceOrderUseCase, GetServiceOrderUseCase>();
+        services.AddScoped<IGetCustomerServiceOrdersUseCase, GetCustomerServiceOrdersUseCase>();
+        services.AddScoped<IGetCustomerServiceOrderUseCase, GetCustomerServiceOrderUseCase>();
         services.AddScoped<IGetServiceOrdersUseCase, GetServiceOrdersUseCase>();
         services.AddScoped<IGetServiceOrderStatusUseCase, GetServiceOrderStatusUseCase>();
         services.AddScoped<IStartDiagnosisUseCase, StartDiagnosisUseCase>();
@@ -101,5 +109,6 @@ public static class DependencyInjection
     private static void AddEvents(this IServiceCollection services)
     {
         services.AddScoped<IDomainEventHandler<ServiceOrderStatusChangedEvent>, SendStatusChangedEmailHandler>();
+        services.AddScoped<IDomainEventHandler<ServiceOrderStatusChangedEvent>, RecordStatusChangeMetricsHandler>();
     }
 }

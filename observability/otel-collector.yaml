@@ -1,0 +1,32 @@
+# Collector só para desenvolvimento local (profile "observability" do docker-compose): recebe OTLP da api
+# e imprime traces, métricas e logs no próprio console (docker compose logs otel-collector).
+# Na Azure a api exporta direto para o New Relic, sem collector (ver README, "Observabilidade").
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  debug:
+    verbosity: detailed
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]

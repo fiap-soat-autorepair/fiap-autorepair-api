@@ -83,7 +83,7 @@ public class UpdateVehicleUseCaseUnitTests : LoggerTestBase<UpdateVehicleUseCase
         var input = CreateInput(_fixture.Create<Guid>(), 2021);
 
         _vehicleRepositoryMock.Setup(x => x.GetByIdAsync(input.VehicleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Vehicle?)null);
+            .ReturnsAsync(default(Vehicle));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

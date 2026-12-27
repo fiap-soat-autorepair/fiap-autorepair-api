@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Fiap.Workshop.Application.Commons;
 using Fiap.Workshop.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Http;
 
@@ -10,6 +11,11 @@ internal sealed class CurrentUserService(IHttpContextAccessor httpContextAccesso
 
     public Guid UserId =>
         Guid.TryParse(Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            ? id
+            : Guid.Empty;
+
+    public Guid CustomerId =>
+        Guid.TryParse(Principal?.FindFirstValue(CustomerClaims.CustomerId), out var id)
             ? id
             : Guid.Empty;
 

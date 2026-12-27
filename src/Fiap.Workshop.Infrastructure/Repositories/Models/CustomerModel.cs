@@ -6,6 +6,7 @@ public sealed class CustomerModel : Model
     public string Document { get; private set; } = default!;
     public string Email { get; private set; } = default!;
     public string Phone { get; private set; } = default!;
+    public bool IsActive { get; private set; }
 
     private CustomerModel() { }
 
@@ -15,6 +16,7 @@ public sealed class CustomerModel : Model
         string document,
         string email,
         string phone,
+        bool isActive,
         DateTime createdAt,
         DateTime updatedAt
     ) : base(id, createdAt, updatedAt)
@@ -23,5 +25,6 @@ public sealed class CustomerModel : Model
         Document = document;
         Email = email;
         Phone = phone;
+        IsActive = isActive;
     }
 }

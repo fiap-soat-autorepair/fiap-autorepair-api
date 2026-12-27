@@ -3,6 +3,7 @@ using Fiap.Workshop.Application.Interfaces.Repositories;
 using Fiap.Workshop.Application.Interfaces.UseCases;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.CreateServiceOrder.Mapper;
 using Fiap.Workshop.Application.UseCases.ServiceOrders.ProcessBudgetDecision.Boundaries;
+using Fiap.Workshop.Application.UseCases.ServiceOrders.TrackServiceOrders.Mapper;
 using Fiap.Workshop.Domain.Entities;
 using Fiap.Workshop.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -57,6 +58,19 @@ public sealed class ProcessBudgetDecisionUseCase(
             return output;
         }
 
+        if (input.CustomerId is { } customerId && serviceOrder.CustomerId != customerId)
+        {
+            _logger.LogWarning(
+                "[{CorrelationId}] | Service order [{ServiceOrderId}] does not belong to customer [{CustomerId}].",
+                input.CorrelationId,
+                input.ServiceOrderId,
+                customerId
+            );
+
+            output.AddErrorMessage("Unable to find service order");
+            return output;
+        }
+
         var rule = DecisionRules[input.Decision];
 
         if (serviceOrder.Status == rule.ResultingStatus)
@@ -69,7 +83,7 @@ public sealed class ProcessBudgetDecisionUseCase(
             );
 
             output.AddMessage("Budget decision already applied");
-            output.AddResult(serviceOrder.MapToDto());
+            output.AddResult(MapResult(serviceOrder, input));
             return output;
         }
 
@@ -113,7 +127,19 @@ public sealed class ProcessBudgetDecisionUseCase(
             return output;
         }
 
-        output.AddResult(serviceOrder.MapToDto());
+        if (input.CustomerId is not null)
+            _logger.LogInformation(
+                "[{CorrelationId}] | Budget decision {Decision} applied to service order [{ServiceOrderId}] by customer [{CustomerId}].",
+                input.CorrelationId,
+                input.Decision,
+                input.ServiceOrderId,
+                input.CustomerId
+            );
+
+        output.AddResult(MapResult(serviceOrder, input));
         return output;
     }
+
+    private static object MapResult(ServiceOrder serviceOrder, ProcessBudgetDecisionInput input) =>
+        input.CustomerId is null ? serviceOrder.MapToDto() : serviceOrder.MapToTrackingDto();
 }

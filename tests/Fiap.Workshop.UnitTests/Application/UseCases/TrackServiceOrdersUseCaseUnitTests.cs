@@ -58,6 +58,7 @@ public class TrackServiceOrdersUseCaseUnitTests : LoggerTestBase<TrackServiceOrd
         document,
         "jane@example.com",
         "11999999999",
+        true,
         DateTime.Now,
         DateTime.Now
     );
@@ -109,7 +110,7 @@ public class TrackServiceOrdersUseCaseUnitTests : LoggerTestBase<TrackServiceOrd
         var input = CreateInput();
 
         _vehicleRepositoryMock.Setup(x => x.GetByLicensePlateAsync(input.LicensePlate, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Vehicle?)null);
+            .ReturnsAsync(default(Vehicle));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -134,7 +135,7 @@ public class TrackServiceOrdersUseCaseUnitTests : LoggerTestBase<TrackServiceOrd
             .ReturnsAsync(vehicle);
 
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(vehicle.CustomerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
+            .ReturnsAsync(default(Customer));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

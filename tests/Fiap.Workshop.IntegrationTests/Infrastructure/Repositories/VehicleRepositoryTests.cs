@@ -15,6 +15,7 @@ public sealed class VehicleRepositoryTests(DatabaseFixture fixture)
         TestData.ShortString(14),
         TestData.Email(),
         TestData.ShortString(15),
+        true,
         DateTime.UtcNow,
         DateTime.UtcNow
     );

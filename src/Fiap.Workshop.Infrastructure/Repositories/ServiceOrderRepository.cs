@@ -16,6 +16,7 @@ internal sealed class ServiceOrderRepository(AppDbContext context) : Repository<
             .Include(so => so.Parts)
             .Include(so => so.Services)
             .Include(so => so.StatusHistory)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(so => so.Id == id, cancellationToken);
 
         return model?.MapToDomain();
@@ -94,6 +95,7 @@ internal sealed class ServiceOrderRepository(AppDbContext context) : Repository<
             .Include(so => so.Parts)
             .Include(so => so.Services)
             .Include(so => so.StatusHistory)
+            .AsSplitQuery()
             .Where(so => statuses.Contains(so.Status))
             .ToListAsync(cancellationToken);
 
@@ -107,7 +109,22 @@ internal sealed class ServiceOrderRepository(AppDbContext context) : Repository<
             .Include(so => so.Parts)
             .Include(so => so.Services)
             .Include(so => so.StatusHistory)
+            .AsSplitQuery()
             .Where(so => so.VehicleId == vehicleId)
+            .ToListAsync(cancellationToken);
+
+        return models.Select(model => model.MapToDomain()).ToList();
+    }
+
+    public async Task<IReadOnlyCollection<ServiceOrder>> GetAllByCustomerIdAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        var models = await _context.ServiceOrders
+            .AsNoTracking()
+            .Include(so => so.Parts)
+            .Include(so => so.Services)
+            .Include(so => so.StatusHistory)
+            .AsSplitQuery()
+            .Where(so => so.CustomerId == customerId)
             .ToListAsync(cancellationToken);
 
         return models.Select(model => model.MapToDomain()).ToList();

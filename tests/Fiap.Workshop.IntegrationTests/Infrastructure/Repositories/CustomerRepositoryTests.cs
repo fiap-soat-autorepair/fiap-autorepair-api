@@ -15,6 +15,7 @@ public sealed class CustomerRepositoryTests(DatabaseFixture fixture)
         TestData.ShortString(14),
         TestData.Email(),
         TestData.ShortString(15),
+        true,
         DateTime.UtcNow,
         DateTime.UtcNow
     );
@@ -79,7 +80,7 @@ public sealed class CustomerRepositoryTests(DatabaseFixture fixture)
 
         var updated = new Customer(
             customer.Id, "Updated Name", customer.Document, customer.Email, customer.Phone,
-            customer.CreatedAt, DateTime.UtcNow);
+            customer.IsActive, customer.CreatedAt, DateTime.UtcNow);
 
         // Act
         await WithScopeAsync(async repo =>

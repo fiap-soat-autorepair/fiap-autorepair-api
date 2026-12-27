@@ -137,7 +137,7 @@ public class CompleteServiceOrderUseCaseUnitTests : LoggerTestBase<CompleteServi
         var input = CreateInput(_fixture.Create<Guid>(), []);
 
         _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ServiceOrder?)null);
+            .ReturnsAsync(default(ServiceOrder));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -166,7 +166,7 @@ public class CompleteServiceOrderUseCaseUnitTests : LoggerTestBase<CompleteServi
             .ReturnsAsync(serviceOrder);
 
         _serviceRepositoryMock.Setup(x => x.GetByIdAsync(serviceId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Service?)null);
+            .ReturnsAsync(default(Service));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

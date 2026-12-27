@@ -10,6 +10,41 @@ jobs:
     name: CI
     uses: ./.github/workflows/ci-tests.yml
 
+  # Imagem e deploy de homologação (ticket 52). Só depois do bootstrap da Azure, que cria a variável
+  # AZURE_CLIENT_ID da organização.
+  docker-image:
+    name: Build and Push Docker Image
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    needs: ci
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/fiap-soat-autorepair/fiap-autorepair-api:${{ github.sha }}
+
+  deploy-hom:
+    name: Deploy Homologação
+    if: vars.AZURE_CLIENT_ID != ''
+    needs: docker-image
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: hom
+      image-tag: ${{ github.sha }}
+
   open-main-pr:
     name: Open PR to Main
     runs-on: ubuntu-latest

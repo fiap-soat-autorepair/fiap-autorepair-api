@@ -14,6 +14,8 @@ public static class DependencyInjection
 {
     public const string ReadinessTag = "ready";
 
+    public const string MeterName = "Fiap.Workshop";
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddRepositories(configuration);
@@ -54,5 +56,8 @@ public static class DependencyInjection
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IEmailService, SmtpEmailService>();
+
+        services.AddMetrics();
+        services.AddSingleton<IWorkshopMetrics, WorkshopMetrics>();
     }
 }

@@ -14,6 +14,7 @@ public static class CreateCustomerMapper
             input.Document,
             input.Email,
             input.Phone,
+            true,
             DateTime.Now,
             DateTime.Now
         );
@@ -24,7 +25,8 @@ public static class CreateCustomerMapper
         return new(
             customer.Id,
             customer.Name,
-            customer.Phone
+            customer.Phone,
+            customer.IsActive
         );
     }
 }
