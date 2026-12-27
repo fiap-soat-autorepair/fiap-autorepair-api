@@ -70,7 +70,7 @@ public class GetInventoryItemUseCaseUnitTests : LoggerTestBase<GetInventoryItemU
         var correlationId = _fixture.Create<Guid>();
 
         _inventoryItemRepositoryMock.Setup(x => x.GetByIdAsync(inventoryItemId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryItem?)null);
+            .ReturnsAsync(default(InventoryItem));
 
         // Act
         var result = await _useCase.Handle(new GetInventoryItemInput(correlationId, inventoryItemId), CancellationToken.None);

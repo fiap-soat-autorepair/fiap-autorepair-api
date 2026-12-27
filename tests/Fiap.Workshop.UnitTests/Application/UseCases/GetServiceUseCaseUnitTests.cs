@@ -66,7 +66,7 @@ public class GetServiceUseCaseUnitTests : LoggerTestBase<GetServiceUseCase>
         var correlationId = _fixture.Create<Guid>();
 
         _serviceRepositoryMock.Setup(x => x.GetByIdAsync(serviceId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Service?)null);
+            .ReturnsAsync(default(Service));
 
         // Act
         var result = await _useCase.Handle(new GetServiceInput(correlationId, serviceId), CancellationToken.None);

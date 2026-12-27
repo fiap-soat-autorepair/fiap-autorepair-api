@@ -137,7 +137,7 @@ public class AddBudgetUseCaseUnitTests : LoggerTestBase<AddBudgetUseCase>
         var input = CreateInput(_fixture.Create<Guid>(), [], []);
 
         _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ServiceOrder?)null);
+            .ReturnsAsync(default(ServiceOrder));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -165,7 +165,7 @@ public class AddBudgetUseCaseUnitTests : LoggerTestBase<AddBudgetUseCase>
             .ReturnsAsync(serviceOrder);
 
         _inventoryItemRepositoryMock.Setup(x => x.GetByIdAsync(missingInventoryItemId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryItem?)null);
+            .ReturnsAsync(default(InventoryItem));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -194,7 +194,7 @@ public class AddBudgetUseCaseUnitTests : LoggerTestBase<AddBudgetUseCase>
             .ReturnsAsync(serviceOrder);
 
         _serviceRepositoryMock.Setup(x => x.GetByIdAsync(missingServiceId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Service?)null);
+            .ReturnsAsync(default(Service));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

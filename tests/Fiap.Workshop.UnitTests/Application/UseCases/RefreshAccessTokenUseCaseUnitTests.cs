@@ -202,7 +202,7 @@ public class RefreshAccessTokenUseCaseUnitTests : LoggerTestBase<RefreshAccessTo
         SetupStoredRefreshToken(context);
 
         _userRepositoryMock.Setup(x => x.GetByIdAsync(storedRefreshToken.UserId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
+            .ReturnsAsync(default(User));
 
         // Act
         var result = await _useCase.Handle(context.Input, CancellationToken.None);

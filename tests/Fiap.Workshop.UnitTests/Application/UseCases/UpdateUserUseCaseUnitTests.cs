@@ -108,7 +108,7 @@ public class UpdateUserUseCaseUnitTests : LoggerTestBase<UpdateUserUseCase>
         var input = CreateInput(_fixture.Create<Guid>(), "test@example.com");
 
         _userRepositoryMock.Setup(x => x.GetByIdAsync(input.UserId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
+            .ReturnsAsync(default(User));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
