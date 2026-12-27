@@ -8,5 +8,6 @@ public sealed record ServiceOrderStatusChangedEvent(
     Guid CustomerId,
     ServiceOrderStatus PreviousStatus,
     ServiceOrderStatus CurrentStatus,
-    DateTime ChangedAt
+    DateTime ChangedAt,
+    DateTime PreviousStatusSince
 ) : IDomainEvent;

@@ -42,6 +42,7 @@ Até 15 minutos, com a aplicação no ar na Azure: arquitetura, infraestrutura c
 - [Documentação da API (Swagger)](#documentação-da-api-swagger)
 - [Autenticação](#autenticação)
 - [Webhook de decisão do orçamento](#webhook-de-decisão-do-orçamento)
+- [Observabilidade](#observabilidade)
 - [Estrutura do repositório](#estrutura-do-repositório)
 
 ## Arquitetura
@@ -413,6 +414,40 @@ curl -X POST http://localhost:8080/api/v1/webhooks/budget-decisions \
 | `200` | Decisão aplicada, ou repetição da mesma decisão |
 | `400` | Corpo inválido, OS inexistente, ou OS fora de `Aguardando aprovação` (fora o caso da repetição) |
 | `401` | `X-Api-Key` ausente ou errada |
+
+## Observabilidade
+
+A API usa OpenTelemetry para traces, métricas e logs, exportados por OTLP. O backend previsto é o New Relic, mas qualquer destino OTLP serve: a API não conhece o fornecedor.
+
+- **Logs**: Serilog em JSON (uma linha por evento, `RenderedCompactJsonFormatter`). Cada linha leva `@tr` (trace id) e `@sp` (span id), então dá para ir de um log ao trace da requisição. Com o export ligado, os mesmos logs também vão por OTLP.
+- **Traces**: requisições HTTP de entrada (exceto `/health*`), chamadas HTTP de saída e comandos SQL. O header W3C `traceparent` é respeitado: quem chama a API com ele continua o mesmo trace.
+- **Métricas**: as padrão do ASP.NET Core e do HttpClient, mais as de negócio do meter `Fiap.Workshop`:
+
+| Métrica | Tipo | Atributos | O que mede |
+|---|---|---|---|
+| `workshop.service_orders.opened` | contador | — | OS abertas (por dia, agregando no backend) |
+| `workshop.service_orders.status.duration` | histograma, em segundos | `status`, `next_status` | Tempo que a OS ficou em `status` antes de ir para `next_status` (tempo de diagnóstico, de execução, etc.) |
+| `workshop.integrations.failures` | contador | `integration` (`email`, `budget_webhook`) | Falhas de envio de e-mail e chamadas ao webhook que terminaram em erro (4xx/5xx, chave errada incluída) |
+
+O export só liga quando `OTEL_EXPORTER_OTLP_ENDPOINT` tem valor. Sem ele, a API roda igual e os logs continuam no console. As variáveis são as padrão do OpenTelemetry:
+
+| Variável | Exemplo |
+|---|---|
+| `OTEL_SERVICE_NAME` | `fiap-autorepair-api` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `https://otlp.nr-data.net:4318` (New Relic, conta US) |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | `api-key=<license key do New Relic>` |
+
+No Kubernetes, `OTEL_SERVICE_NAME` e o protocolo ficam no ConfigMap; endpoint e headers (que carregam a chave) ficam no Secret.
+
+Para ver a telemetria localmente sem conta em lugar nenhum, há um OpenTelemetry Collector no compose que só imprime o que recebe:
+
+```bash
+# no .env: OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+docker compose --profile observability up -d otel-collector
+docker compose up -d api
+docker compose logs -f otel-collector
+```
 
 ## Estrutura do repositório
 

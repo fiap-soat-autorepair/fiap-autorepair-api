@@ -30,3 +30,6 @@ configMapGenerator:
       - Email__SecureSocketOptions=Auto
       - Email__FromAddress=nao-responda@oficina-fiap.local
       - Email__FromName=Oficina FIAP
+      # OpenTelemetry: endpoint e chave (OTEL_EXPORTER_OTLP_ENDPOINT/HEADERS) ficam no Secret, sem eles não há exportação
+      - OTEL_SERVICE_NAME=fiap-autorepair-api
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf

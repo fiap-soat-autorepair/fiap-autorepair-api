@@ -16,6 +16,7 @@ public class SendStatusChangedEmailHandlerUnitTests : LoggerTestBase<SendStatusC
 {
     private readonly Mock<ICustomerRepository> _customerRepositoryMock = new();
     private readonly Mock<IEmailService> _emailServiceMock = new();
+    private readonly Mock<IWorkshopMetrics> _metricsMock = new();
     private readonly SendStatusChangedEmailHandler _handler;
 
     public SendStatusChangedEmailHandlerUnitTests()
@@ -23,6 +24,7 @@ public class SendStatusChangedEmailHandlerUnitTests : LoggerTestBase<SendStatusC
         _handler = new(
             _customerRepositoryMock.Object,
             _emailServiceMock.Object,
+            _metricsMock.Object,
             LoggerMock.Object
         );
     }
@@ -46,7 +48,8 @@ public class SendStatusChangedEmailHandlerUnitTests : LoggerTestBase<SendStatusC
         customerId,
         previousStatus,
         currentStatus,
-        new DateTime(2026, 10, 26, 14, 32, 0)
+        new DateTime(2026, 10, 26, 14, 32, 0),
+        new DateTime(2026, 10, 26, 9, 0, 0)
     );
 
     [Fact(DisplayName = "HandleAsync >> Should send email to customer >> When customer exists")]
@@ -113,6 +116,7 @@ public class SendStatusChangedEmailHandlerUnitTests : LoggerTestBase<SendStatusC
 
         // Assert
         _emailServiceMock.Verify(x => x.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        _metricsMock.Verify(x => x.IntegrationFailed(It.IsAny<string>()), Times.Never);
         VerifyLog(
             LogLevel.Warning,
             $"Unable to find customer [{domainEvent.CustomerId}] to notify status change of service order [{domainEvent.ServiceOrderId}].",
@@ -142,5 +146,6 @@ public class SendStatusChangedEmailHandlerUnitTests : LoggerTestBase<SendStatusC
             $"Failed to send status change email of service order [{domainEvent.ServiceOrderId}] to customer [{customer.Id}].",
             Times.Once()
         );
+        _metricsMock.Verify(x => x.IntegrationFailed("email"), Times.Once);
     }
 }
