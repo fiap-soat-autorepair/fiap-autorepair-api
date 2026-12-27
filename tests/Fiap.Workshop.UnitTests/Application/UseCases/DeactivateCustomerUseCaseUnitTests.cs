@@ -115,7 +115,7 @@ public class DeactivateCustomerUseCaseUnitTests : LoggerTestBase<DeactivateCusto
         var input = CreateInput(_fixture.Create<Guid>());
 
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(input.CustomerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
+            .ReturnsAsync(default(Customer));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

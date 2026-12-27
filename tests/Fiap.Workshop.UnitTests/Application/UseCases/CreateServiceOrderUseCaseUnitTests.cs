@@ -101,7 +101,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
         var input = CreateInput(_fixture.Create<Guid>(), _fixture.Create<Guid>());
 
         _customerRepositoryMock.Setup(x => x.GetByIdAsync(input.CustomerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
+            .ReturnsAsync(default(Customer));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -129,7 +129,7 @@ public class CreateServiceOrderUseCaseUnitTests : LoggerTestBase<CreateServiceOr
             .ReturnsAsync(customer);
 
         _vehicleRepositoryMock.Setup(x => x.GetByIdAsync(input.VehicleId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Vehicle?)null);
+            .ReturnsAsync(default(Vehicle));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

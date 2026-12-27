@@ -105,7 +105,7 @@ public class LoginUserUseCaseUnitTests : LoggerTestBase<LoginUserUseCase>
         var input = CreateInput();
 
         _userRepositoryMock.Setup(x => x.GetByEmailAsync(input.Email, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((User?)null);
+            .ReturnsAsync(default(User));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

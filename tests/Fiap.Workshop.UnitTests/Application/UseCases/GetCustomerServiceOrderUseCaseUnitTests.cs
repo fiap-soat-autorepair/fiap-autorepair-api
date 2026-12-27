@@ -67,7 +67,7 @@ public class GetCustomerServiceOrderUseCaseUnitTests : LoggerTestBase<GetCustome
         var input = new GetCustomerServiceOrderInput(_fixture.Create<Guid>(), _fixture.Create<Guid>(), _fixture.Create<Guid>());
 
         _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ServiceOrder?)null);
+            .ReturnsAsync(default(ServiceOrder));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

@@ -238,7 +238,7 @@ public class ProcessBudgetDecisionUseCaseUnitTests : LoggerTestBase<ProcessBudge
         var input = CreateInput(_fixture.Create<Guid>(), BudgetDecision.Approved);
 
         _serviceOrderRepositoryMock.Setup(x => x.GetByIdAsync(input.ServiceOrderId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ServiceOrder?)null);
+            .ReturnsAsync(default(ServiceOrder));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
@@ -266,7 +266,7 @@ public class ProcessBudgetDecisionUseCaseUnitTests : LoggerTestBase<ProcessBudge
             .ReturnsAsync(serviceOrder);
 
         _inventoryItemRepositoryMock.Setup(x => x.GetByIdAsync(inventoryItemId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryItem?)null);
+            .ReturnsAsync(default(InventoryItem));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);

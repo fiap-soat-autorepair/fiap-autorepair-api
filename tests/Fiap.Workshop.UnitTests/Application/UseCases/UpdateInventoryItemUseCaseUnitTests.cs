@@ -90,7 +90,7 @@ public class UpdateInventoryItemUseCaseUnitTests : LoggerTestBase<UpdateInventor
         var input = CreateInput(_fixture.Create<Guid>());
 
         _inventoryItemRepositoryMock.Setup(x => x.GetByIdAsync(input.InventoryItemId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryItem?)null);
+            .ReturnsAsync(default(InventoryItem));
 
         // Act
         var result = await _useCase.Handle(input, CancellationToken.None);
