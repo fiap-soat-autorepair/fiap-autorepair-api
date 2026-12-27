@@ -1,0 +1,15 @@
+# O que os dois ambientes da Azure (hom e prod) têm em comum e o local não tem: o banco é o Azure SQL,
+# fora do cluster, e o schema é aplicado por um Job com o login de administrador (decisão do ticket 52).
+# Os Secrets "api-secrets" e "db-admin" e o ConfigMap "db-scripts" são criados pelo pipeline
+# (.github/workflows/deploy.yml) a partir do Key Vault e de db/, antes do apply.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - db-init-job.yaml
+
+images:
+  - name: fiap-workshop-api
+    newName: ghcr.io/fiap-soat-autorepair/fiap-autorepair-api
+    # Trocado pelo pipeline pelo SHA do commit publicado.
+    newTag: IMAGE_TAG

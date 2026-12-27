@@ -1023,6 +1023,19 @@ O enunciado da Fase 3 exige quatro repositórios separados, cada um com CI/CD. C
 - **Ambientes**: GitHub Environments `homologacao` (só aceita deploy da `develop`) e `producao` (só da `main`) nos 4 repos, para o deploy automático dos tickets 49 a 52.
 - **O que saiu deste repositório**: `infra/` (Terraform da VM com k3s e do Azure SQL) e `k8s/overlays/azure`. O Terraform da Fase 3 fica nos repositórios de infraestrutura. As regras do Terraform no `.gitignore` foram mantidas de propósito: o `infra/terraform.tfstate` antigo, com segredos, continua no disco de quem aplicou. O estado da Fase 2 (código, README e pipeline) fica preservado na branch `entrega-fase-2/api`, no mesmo padrão da `entrega-fase-1/api`.
 
+### Deploy contínuo na Azure (Fase 3, 2026-12-26, ticket 52)
+
+Implementado pelo assistente na sessão autônoma de 2026-12-26 e **ainda não executado** (a Azure só é provisionada no fim). As decisões abaixo, fora a do Job, são propostas do assistente que o usuário ainda não revisou.
+
+- **Estrutura Kustomize:** `k8s/base` (inalterado) + `k8s/components/azure` (Kustomize Component: o Job `db-init` que aplica o schema no Azure SQL e a imagem do GHCR) + `k8s/overlays/hom` e `k8s/overlays/prod`. Cada overlay define o namespace (`autorepair-hom`, `autorepair-prod`), o host do Ingress esperado pelo gateway (`api-<env>.autorepair.internal`), o nome do serviço no New Relic (`fiap-autorepair-api-<env>`) e se o Job aplica os dados de demonstração (só em hom). O overlay `local` (k3d) não mudou. Descartado: um overlay `azure` único com o ambiente trocado por `sed`/`kustomize edit` no pipeline. Esconderia a diferença entre os ambientes, e o backlog pedia overlays por ambiente.
+- **Segredos:** saem do Key Vault compartilhado pelo `k8s/scripts/prepare-namespace.sh` e viram Secrets criados com `kubectl create secret --dry-run | kubectl apply`, antes do `apply -k`. Não usam o `secretGenerator` do Kustomize, que exigiria escrever os valores em arquivo no runner. O export OTLP só entra se os segredos do New Relic existirem.
+- **Schema (decidido no refinamento):** aplicado por um Job no cluster com o login de administrador (Secret `db-admin`, lido pelo `sqlcmd` pelas variáveis `SQLCMD*`). A API roda com o usuário `autorepair_api`, sem DDL. O Job tenta por até ~2,5 min antes de falhar, por causa da retomada do banco free da pausa.
+- **Imagem:** a `develop` passou a publicar `:<sha>` no GHCR (antes só a `main` publicava), porque homologação precisa da imagem do commit. A tag é trocada no checkout do runner (`newTag: IMAGE_TAG` → SHA), sem commit de volta no repo.
+- **Smoke test pelo gateway:** `GET /<env>/api/v1/service-orders/lookup` precisa responder 200 (consulta pública, sem token, que toca o banco). Assim a cadeia APIM → Traefik → API → Azure SQL é testada como o cliente a usa. Descartado: testar pelo IP do ingress, que pularia o gateway.
+- **Gate:** os jobs `docker-image`/`deploy-hom` (develop) e `deploy-prod` (main) só rodam com a variável `AZURE_CLIENT_ID` da organização, criada pelo bootstrap. Até lá os pipelines seguem como antes.
+- **Bancos com sublinhado** (`autorepair_hom`, `autorepair_prod`), não hífen. O `init.sql` faz `USE $(DatabaseName);` sem colchetes. O assistente notou isso ao escrever este deploy e corrigiu no repo do banco.
+- **Risco registrado:** o `init.sql` cria `admin@admin.com` com uma senha pública (está no repo). Em produção, a senha precisa ser trocada logo depois do primeiro deploy (README, seção "Deploy"). Mudar o seed para uma senha vinda do Key Vault fica como melhoria.
+
 ### Azure (`infra/` + `k8s/overlays/azure`, 2026-11-01/02, tickets 40/41) — substituída na Fase 3
 
 > **Removida deste repositório em 2026-12-25 (ticket 43).** A seção fica como registro das decisões e armadilhas, que valem para os repositórios de infraestrutura da Fase 3 (assinatura, regiões, Azure SQL free, retry no auto-pause). O código e o passo a passo estão na branch `entrega-fase-2/api`.

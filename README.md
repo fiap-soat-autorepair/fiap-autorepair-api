@@ -314,15 +314,30 @@ Pipelines em [`.github/workflows/`](.github/workflows/):
 
 | Workflow | Quando roda | O que faz |
 |---|---|---|
-| `ci-tests.yml` | chamado pelos outros três | Build, testes unitários, de integração e funcionais |
+| `ci-tests.yml` | chamado pelos três abaixo | Build, testes unitários, de integração e funcionais |
 | `ci-pull-request.yml` | PR para `develop` ou `main` | O CI acima |
-| `ci-develop.yml` | push na `develop` | O CI + abre o PR `develop → main` |
-| **`ci-main.yml`** | push na `main` (ou manual) | O CI, análise no **SonarQube Cloud** e a **imagem Docker** no GHCR (`ghcr.io/fiap-soat-autorepair/fiap-autorepair-api`), com a tag do commit e `latest` |
+| `ci-develop.yml` | push na `develop` | O CI, a imagem com a tag do commit, o **deploy em homologação** e o PR `develop → main` |
+| **`ci-main.yml`** | push na `main` (ou manual) | O CI, análise no **SonarQube Cloud** e a **imagem Docker** no GHCR (`ghcr.io/fiap-soat-autorepair/fiap-autorepair-api`), com a tag do commit e `latest`, e o **deploy em produção** |
+| `deploy.yml` | chamado pelo `ci-develop.yml` e pelo `ci-main.yml` | Deploy no AKS e smoke test pelo API Gateway (ver abaixo) |
 | `codeql.yml` | push e PR para a `main`, e semanal | Análise de segurança (SAST) |
 
 Os checks saem com o mesmo nome em qualquer evento (`CI / Build`, `CI / Unit Tests`, `CI / Integration Tests`), porque todos os pipelines chamam o mesmo `ci-tests.yml`. Isso permite exigi-los na proteção das branches inclusive no PR `develop → main`, que é aberto pelo próprio Actions e por isso não dispara pipeline: os checks já rodaram no push da `develop`, no mesmo commit.
 
-O deploy automático nos ambientes de homologação e produção está sendo refeito para a infraestrutura da Fase 3.
+### Deploy (Fase 3)
+
+`develop` vai para homologação e `main` para produção. Os dois ambientes ficam no mesmo AKS, em namespaces separados (`autorepair-hom` e `autorepair-prod`), cada um com o seu banco Azure SQL. A infraestrutura é dos repos `fiap-autorepair-infra-k8s` (cluster, gateway, Key Vault) e `fiap-autorepair-infra-database` (banco). Os jobs de deploy só rodam depois que o bootstrap da Azure cria as variáveis da organização.
+
+O `deploy.yml`:
+
+1. Entra na Azure por OIDC, sem senha guardada no GitHub, e pega as credenciais do AKS.
+2. Roda `k8s/scripts/prepare-namespace.sh`, que monta tudo a partir do Key Vault:
+   - o Secret `api-secrets`: connection string do usuário da API, chaves do JWT e do webhook e export OTLP;
+   - o Secret `db-admin`: login de administrador, só para o schema;
+   - o ConfigMap `db-scripts`, com `db/init.sql` e `db/seed-demo.sql`.
+3. Aplica o overlay do ambiente (`k8s/overlays/hom` ou `k8s/overlays/prod`) com a imagem do commit. O Job `db-init` aplica o schema; em homologação, também os dados de demonstração.
+4. Espera o Job e o rollout e faz um smoke test **pelo API Gateway** (`GET /<env>/api/v1/service-orders/lookup`), o mesmo caminho do cliente.
+
+**Atenção, produção:** o `db/init.sql` cria o usuário `admin@admin.com` com uma senha que está neste repositório. Troque a senha (`PATCH /api/v1/users/{id}/password`) logo depois do primeiro deploy de produção.
 
 ## Rodando os testes
 

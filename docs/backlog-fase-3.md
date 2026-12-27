@@ -161,6 +161,8 @@ O schema (`db/init.sql`) continua no repo da API: este repo cria o servidor e os
 
 **Decidido:** o schema é aplicado por um Job no cluster, como o overlay local já faz (o firewall do Azure SQL libera os serviços da Azure). Descartado: `sqlcmd` no runner do GitHub, abrindo uma regra temporária de firewall para o IP dele.
 
+**Resultado (2026-12-26, sessão autônoma; código pronto, não executado):** overlays `k8s/overlays/hom` e `prod` sobre um componente `k8s/components/azure`, e `deploy.yml` reutilizável chamado pelo CI da `develop` e da `main`. A sequência é: Secrets a partir do Key Vault, Job do schema, rollout e smoke test pelo gateway. A function tem o próprio deploy no repo dela (`cd.yml`, com Terraform). Detalhes no CONTEXT, §7 «Deploy contínuo na Azure».
+
 ## Ticket 53: Dashboards, alertas e uptime
 
 **Descrição:**
