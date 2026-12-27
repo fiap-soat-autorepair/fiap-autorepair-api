@@ -19,6 +19,10 @@ public sealed partial class DatabaseFixture : IAsyncLifetime
 
     public IServiceProvider Services { get; private set; } = null!;
 
+    public string MasterConnectionString { get; private set; } = null!;
+
+    public string TestConnectionString { get; private set; } = null!;
+
     public async Task InitializeAsync()
     {
         var masterConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__MasterConnection")
@@ -26,6 +30,9 @@ public sealed partial class DatabaseFixture : IAsyncLifetime
 
         var testConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
             ?? DefaultTestConnectionString;
+
+        MasterConnectionString = masterConnectionString;
+        TestConnectionString = testConnectionString;
 
         await ExecuteInitScriptAsync(masterConnectionString);
 
@@ -59,6 +66,8 @@ public sealed partial class DatabaseFixture : IAsyncLifetime
 
     [GeneratedRegex(@"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex GoBatchSeparator();
+
+    public Task ApplyInitScriptAgainAsync() => ExecuteInitScriptAsync(MasterConnectionString);
 
     private static async Task ExecuteInitScriptAsync(string connectionString)
     {

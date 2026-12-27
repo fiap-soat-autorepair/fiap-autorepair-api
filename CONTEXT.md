@@ -885,6 +885,16 @@ O token do cliente é emitido pela function do repositório `fiap-autorepair-aut
 
 **Testes funcionais:** primeira bateria do projeto (`tests/Fiap.Workshop.FunctionalTests`): `WebApplicationFactory<Program>` e tokens gerados com a chave do `appsettings.json` (`Fixtures/TestTokens.cs`). As rotas `/me` usam `ConfigureTestServices` para trocar `ICustomerRepository`/`IServiceOrderRepository` por mocks (Moq), então o projeto não precisa de banco. Rodados contra o código anterior à mudança, exatamente os 8 testes das rotas sem policy falham. O paralelismo do projeto está desligado (`AssemblyInfo.cs`): o `Program.cs` cria um bootstrap logger estático do Serilog, e dois hosts subindo ao mesmo tempo falham com "The logger is already frozen". **Preferência revista:** em 2026-10-26 (ticket 35 da Fase 2) o usuário tinha dito que não queria testes funcionais em memória, e sim contra o ambiente no ar. O assistente criou esta bateria sem ter visto essa nota e só a apontou ao fechar o ticket; o usuário decidiu mantê-la (2026-12-26) como proteção de autorização e composição na CI. Os testes contra o ambiente real continuam previstos para o deploy (ticket 52), como complemento.
 
+**Permissão do usuário da function no banco (ticket 45, etapa 4, 2026-12-26):** o `db/init.sql` termina com `GRANT SELECT ON dbo.Customers (Id, Document, IsActive) TO [autorepair_auth]`. O bloco é guardado por `DATABASE_PRINCIPAL_ID('autorepair_auth') IS NOT NULL` e não faz nada no docker-compose nem nos testes.
+
+- **Quem cria o usuário:** o repo `fiap-autorepair-infra-database`, depois do `apply`.
+- **Por que o GRANT mora aqui:** a tabela só existe depois que este script roda no deploy.
+- **Por que por coluna:** a function lê só essas três colunas, então um vazamento da connection string dela não expõe nome, e-mail nem telefone.
+- **Alternativa descartada:** o repo do banco conceder `db_datareader`, que daria leitura do banco inteiro.
+- **Testes:** `Schema/AuthReaderPermissionsTests` cria o usuário `WITHOUT LOGIN`, reaplica o script e confere com `HAS_PERMS_BY_NAME` as três colunas liberadas e outras três não liberadas. Uma mutação para `GRANT` na tabela inteira foi pega.
+
+Proposta do assistente na sessão autônoma, ainda não revisada pelo usuário.
+
 ### Tratamento global de erro de domínio (`Handlers/DomainExceptionHandler.cs`, novo, `feature/11-create-vehicle`)
 
 `DomainExceptionHandler : IExceptionHandler` (contrato nativo do ASP.NET Core, não é o `ValidationFilter` de FluentValidation) — registrado via `services.AddExceptionHandler<DomainExceptionHandler>()` (`Api/IoC/DependencyInjection.cs`, antes do `AddProblemDetails()`), consumido pelo `app.UseExceptionHandler()` já existente no `Program.cs`. Qualquer `DomainException` (`Domain.Abstractions`) não capturada localmente por um use case é interceptada aqui: seta `400 BadRequest` e escreve um `Output` (`Application.Commons`) com `AddErrorMessage(ex.Message)` no corpo — mesmo formato de resposta que todo o resto da Api usa pra erro de negócio. Exceções que não são `DomainException` continuam caindo no comportamento padrão do `UseExceptionHandler()` (hoje sem handler customizado, geralmente vira `500`).
