@@ -12,7 +12,7 @@
 | 44 | Login por CPF — mudanças na API | api | — | ✅ concluído |
 | 45 | Function de autenticação por CPF | auth-function | 44 | 🔶 código pronto; Terraform depois do 48 |
 | 46 | Observabilidade no código (logs JSON, traces, métricas de negócio) | api, auth-function | 45 | ⏳ |
-| 47 | Modelagem do banco — ajustes, diagrama ER e justificativa | api | 44 | ⏳ |
+| 47 | Modelagem do banco — ajustes, diagrama ER e justificativa | api | 44 | ✅ concluído (revisar desvio nos índices) |
 | 48 | Bootstrap da Azure (providers, estado do Terraform, OIDC) | infra-k8s | — | ⏳ |
 | 49 | Terraform do banco gerenciado + pipeline | infra-database | 48 | ⏳ |
 | 50 | Terraform do cluster AKS + pipeline | infra-k8s | 48 | ⏳ |
@@ -119,6 +119,8 @@
 - Índice em `ServiceOrderStatusHistories (ServiceOrderId, ChangedAt)` e em `ServiceOrders (CreatedAt)`, para as consultas de tempo por status e volume diário
 - Controle de concorrência (`rowversion`) em `InventoryItems`: duas OS reservando a mesma peça ao mesmo tempo podem passar do estoque. Mesmo problema já registrado para `RefreshTokens` (`CONTEXT.md` §9 item 14)
 - **Descartado por agora:** migrar os horários para UTC. O sistema grava `DateTime.Now` no fuso de Brasília; com a expansão para várias unidades, UTC seria o mais correto, mas mexe no sistema inteiro
+
+**Resultado (2026-12-26, sessão autônoma — revisar):** `InventoryItems.RowVersion` com concorrência otimista (o repositório devolve ao `UPDATE` o valor lido no `GetByIdAsync`); índice em `ServiceOrders (Status)` para a listagem de funcionários; validator do orçamento rejeitando a mesma peça repetida (bug encontrado no caminho); documento [`docs/arquitetura/banco-de-dados.md`](arquitetura/banco-de-dados.md) com justificativa, diagrama ER, relacionamentos, consistência e índices. **Desvio:** os dois índices decididos acima (`ServiceOrderStatusHistories (ServiceOrderId, ChangedAt)` e `ServiceOrders (CreatedAt)`) não foram criados, porque nenhuma consulta os usaria: o histórico já vem com a OS e as métricas saem do OpenTelemetry (ticket 46). Detalhes no `CONTEXT.md`, §5 «Modelagem do banco».
 
 ## Ticket 48: Bootstrap da Azure
 

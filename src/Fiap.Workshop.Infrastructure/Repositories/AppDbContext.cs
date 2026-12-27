@@ -223,6 +223,9 @@ public sealed class AppDbContext(
             entity.Property(i => i.IsActive)
                 .IsRequired();
 
+            entity.Property(i => i.RowVersion)
+                .IsRowVersion();
+
             entity.Property(i => i.CreatedAt)
                 .IsRequired();
 
@@ -309,6 +312,8 @@ public sealed class AppDbContext(
                 .HasConversion<string>()
                 .HasMaxLength(20)
                 .IsRequired();
+
+            entity.HasIndex(so => so.Status);
 
             entity.Property(so => so.ProblemDescription)
                 .HasMaxLength(2000)

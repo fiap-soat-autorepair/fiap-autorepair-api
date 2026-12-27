@@ -13,6 +13,7 @@ public sealed class InventoryItemModel : Model
     public decimal UnitPrice { get; private set; }
     public UnitOfMeasure UnitOfMeasure { get; private set; }
     public bool IsActive { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
     private InventoryItemModel() { }
 
@@ -41,4 +42,6 @@ public sealed class InventoryItemModel : Model
         UnitOfMeasure = unitOfMeasure;
         IsActive = isActive;
     }
+
+    internal void RestoreRowVersion(byte[] rowVersion) => RowVersion = rowVersion;
 }

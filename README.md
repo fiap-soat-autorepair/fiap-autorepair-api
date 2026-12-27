@@ -425,11 +425,11 @@ src/
 tests/
   Fiap.Workshop.UnitTests           # Domain e Application isolados
   Fiap.Workshop.IntegrationTests    # EF Core real contra SQL Server
-  Fiap.Workshop.FunctionalTests     # Scaffold, sem testes ainda
+  Fiap.Workshop.FunctionalTests     # API inteira em memória (WebApplicationFactory): autorização, área do cliente, validação
   load/                             # Scripts de carga (k6)
 k8s/                                # Manifestos Kubernetes (Kustomize: base + overlay local)
 db/                                 # Schema (init.sql) e dados de demonstração (seed-demo.sql)
-docs/                               # Material de entrega de cada fase e padrões do time (standards/)
+docs/                               # Entregas de cada fase, arquitetura (arquitetura/: banco de dados, ADRs) e padrões do time (standards/)
 ```
 
 Documentação técnica viva (arquitetura, decisões de design, pendências): [`CONTEXT.md`](CONTEXT.md).
